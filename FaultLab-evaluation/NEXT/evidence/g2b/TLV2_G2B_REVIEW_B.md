@@ -159,3 +159,162 @@
 **不在本规格范围**：`tests/teaching.test.js` 的路径计数只在 S-3 增 TL 路径时变化（属 C-3 / S-3 验收）。
 
 **文件结束**。TLV2_G2B_REVIEW_B（评审线 B，2026-11-28，对象 v0.1）。
+
+---
+
+## Round 2 (v0.2)
+
+> **对象**：`TL001_V2_G2B_SPEC_DRAFT.md` **v0.2**（提交 59fc976）｜**日期**：2026-11-29｜**评审人**：B（治理 / 契约面）。
+> **方法**：与第一轮相同，只读实读，本节为对原文件的追加。重点核对：`schema.js` scenarioView / validateScenarioConfig、`engine.js` normalizeConfig / validateConfig / modelManifest / compareRuns / buildEvents、`systems.js` defaultConfig 与 GT001.model.combustion、`registry.js` runHashInput、`bundle.js` 导出 / 导入、`scenario.js` hashProjection / buildRunConfig。
+
+**判定：PASS-WITH-CONDITIONS(2)**（R-B2-01、R-B2-02 须落入 v0.3 正文；其余 MINOR / NOTE 可在 v0.3 文本闭合，也可列入第二批检查单）。
+**R-B-01 BLOCKER 已消解**：改为新增轨键后，既有 TL-001 输入的 config_hash / model_hash / run_hash 不再变化。按 V1_FACES §3.2/§3.4 判定为 additive，前提是满足 R-B2-01 的四项实现约束。
+
+### R-B-01 additive 判定的逐面核实
+
+| 面 | 核实 | 结论 |
+|---|---|---|
+| run_hash 输入 | `registry.js:46-58`：只含 config_hash / model_hash / engine_version / t / signals / events / metrics / checks；**不含 cfg 本体与 causal**。integral 路径数值逐字不变，因此序列、事件、指标、检查都不变 | ✓ |
+| model_hash | `engine.js:572-582`：具名九字段；`modelManifest` 按 systemId 缓存（`:552`）。droop 文本放进 `TL001.model.governor_droop`，不在九字段内；先例 `systems.js:2240` GT001.model.combustion、`:415/:730` capacity / electrochem 子对象同构 | ✓ |
+| config_hash | `schema.js:112-153` scenarioView 是显式键表；hash.js 的 canonicalize 丢弃 undefined（`hash.js:49`）。只在 droop 时投影该键 ⇒ 缺省或显式 integral 的投影逐字节不变 | ✓（须满足 R-B2-01(i)） |
+| config_hash 的 model_version | v0.2 Q7 保持 `1.0.0`，SystemDef 不升位（`schema.js:121`） | ✓ |
+| scenarioHash | EVENT_KEYS / hashProjection 不变 ⇒ 既有场景哈希不变 | ✓（另见 R-B2-04） |
+| GT-001 | 只改 TL 本地、GT001 对象零触碰，以 I-11 gt 46/46 兜底 | ✓ |
+| golden | 17 份字节零触碰；v1 继续作为 integral 轨的引擎参照（与 fc001_v2 / gt001_v4 先例一致——R-B-02 闭合） | ✓ |
+| 版本 | 新增键、新增族、新增 golden ⇒ V1_FACES §3.1 MINOR，v1.20.0 成立 | ✓ |
+
+### line_trip「仅 droop 轨可用」规则
+
+**判定为 additive**：
+- 现行 `engine.js:382` 的 TL 族白名单不含 line_trip，所以不存在任何携带 line_trip 的既有合法输入。对新族设前置条件属于 closed-world 增长，没有收窄（先例：capacity_model=on 前置 thermal_model=on，`engine.js:351-353`）。
+- 拒收须走 validateConfig 的结构化错误（`push('fault.family' | 'governor_model', …)`），不得静默降级为 integral。
+
+### 第一轮各条处置核对
+
+| 条目 | 状态 | 说明 |
+|---|---|---|
+| R-B-01 | **闭合**（附 R-B2-01 条件） | 见上表 |
+| R-B-02 | 闭合 | supersedes 按 fc001_v2 / gt001_v4 体例；v1 仍可被引擎复现 |
+| R-B-03 | 基本闭合 | I-11 `--suite tl` 的配置数写错，见 R-B2-07 |
+| R-B-04 | **部分闭合** | 夹具 ✓；导入时轨键会丢失（R-B2-03）；对比页说法不准（R-B2-06） |
+| R-B-05 | **部分闭合** | 「既有文本零改、GT001 零触碰」✓；droop 轨所需的教学文本没有落点（R-B2-02） |
+| R-B-06 | 闭合 | 步内增加断言属面⑦「不在承诺内」（单步断言数可增长）；v1 判据保留，不发生翻转 |
+| R-B-07 | 闭合 | manifest 与 golden 均为 1.0.0、manifest 零改、V312 文字更新（另见 NOTE R-B2-09） |
+| R-B-08 | **部分闭合** | 零参数族的事件编码与引擎现状冲突（R-B2-05） |
+| R-B-09 / 10 / 12 / 13 | 闭合 | — |
+| R-B-11 | 闭合 | Q12–Q16 与 R-TLV2-04 已补；仍有遗漏，见 R-B2-08 |
+
+### R-B2-01 · MAJOR · additive 证明的四项实现约束须写入 §5③（避免第二批无意破坏）
+
+**证据**
+- 现行 scenarioView 只接收 cfg，不知道所属系统（`schema.js:112`）；而 engine validateConfig 对未声明的顶层键不拒收。因此 `governor_model:'droop'` 这样的残留键在 GT-001 / FL-001 等配置上历来被接受且被忽略。如果投影条件只写「值 = droop」，这些输入的 config_hash 会变。
+- 草案同时写了「增 `defaults.governor_model = 'integral'`」和「引擎不写默认值」。现有轨键全部遵循「声明即盖章」的惯例：`systems.js:3621-3630` 的 defaultConfig 与 `engine.js:188-212` 的 normalizeConfig 都会盖章，validateConfig 的轨守卫也按「已盖章、必有值」写（`engine.js:328-339` 要求值 ∈ 枚举）。若照搬这种守卫写法，缺省配置会被拒收，等于 breaking。
+
+**修复**：§5③ 明写以下四条。
+1. 投影条件为 `cfg.systemId === 'TL-001' && cfg.governor_model === 'droop'`。
+2. validateConfig 规则：缺省 ⇒ 视为 integral 通过；出现 ⇒ 必须 ∈ {integral, droop}；非 TL 系统不新增拒收。
+3. defaultConfig / normalizeConfig 都不盖章。并在以下两种做法中二选一：不在 `defaults` 中声明该键；或在 SystemDef 注释与 V1_FACES §24 行中登记「声明但不盖章」这一新惯例（面① 承诺内容里有「defaultConfig 盖章行为」一项）。
+4. 第二批探针：TL 缺省配置与显式 `integral` 配置的 config_hash / run_hash 逐位相等；GT-001 配置带残留 `governor_model:'droop'` 时 config_hash 不变。两项均写入 engine-tl 断言。
+
+### R-B2-02 · MAJOR · droop 轨的教学文本没有落点
+
+**证据**：§5① 中 `governor_droop` 子对象只列了「假设 / 局限 / 方程 / level_on / summary_on」。但 droop 局在运行时实际会显示以下 integral 叙事，这些与 droop 结果相反：
+- 因果模板 `tl-sensor-drift`（`systems.js:3427-3463`，含「调速器不停减燃料」「登记为域外角点 F-1」）；
+- `tl-load-step` 的 mechanismSummary 和 n4（「积分调速…功率平衡流形」）；
+- `tl-line-fault` 的 n4（`:3407` 附近，「调速器积分提供阻尼…流形」）；
+- `TL_FAULT_OVERRIDES.sensor_drift`（`:3222`）；
+- P_gen_cmd_kW 的公式（`:3204`）；
+- questions[2]。
+
+line_trip 还需要一个新的因果模板。这些文本都不进 run_hash / model_hash（registry.js:46-58 不含 causal，modelManifest 不含 causalTemplates / signals / faults），所以按轨选择不涉及哈希；但 v0.2 没有登记选择机制。
+
+另外，droop Run 导出的证据包中，`model_manifest.json` 来自按系统缓存的 manifest（`engine.js:552`），内容仍是 integral 的假设与局限（含 F-1 句）。这与 FC electrochem on 轨的现状同构，属于已知局限，但须显式登记。
+
+**修复**：
+- `governor_droop` 子对象补「因果模板变体（sensor_drift / load_step / line_fault）+ line_trip 模板 + 故障描述覆盖 + P_gen_cmd 公式与定义」；
+- 选择机制沿 cfg 感知派生（`levelFor` / `summaryFor`，`systems.js:2259-2268`；thermoTrackCard 挂载，`engine.js:3291`）；
+- §8 增风险行：「droop Run 的证据包 model_manifest 仍描述 integral 轨——已知局限（electrochem 先例）」；
+- 新文案须过 copy-guard。
+
+### R-B2-03 · MINOR · 证据包往返会丢失轨键
+
+**证据**：导出时 bundleConfig 用 scenarioView（`bundle.js:71-82`），droop Run 的 config.json 会带上 `governor_model: 'droop'` ✓。但导入重建 cfg 时只取回 `inertia_model`（`bundle.js:346-363`）。结果是导入的 droop Run 的 cfg 变成 integral：UI 的 levelFor / summaryFor 和 C-3 的 scope 回退会按 integral 处理，再次导出时还会丢掉该键（而 config_hash 仍是导入时记录的 droop 值）。此外 validateScenarioConfig（`schema.js:194` 起）还没有该键的枚举守卫。
+
+**修复**：第二批增加两项：
+- bundle.js 导入时还原 `governor_model`（照 inertia_model 行写）；
+- validateScenarioConfig 增加枚举守卫（electrochem_model 守卫形态，`schema.js:226-232`）。
+
+bundle.test 夹具除 v1 TL 包外，再加一个 droop 包的往返用例。
+
+### R-B2-04 · MINOR · 从场景编排无法使用 droop 轨和 line_trip
+
+**证据**：EVENT_KEYS 不变（`scenario.js:52`），buildRunConfig 也只透传 inertia / thermal / electrochem / capacity 四个轨键（`scenario.js:574-594`）。于是：
+- 场景层无法选择 droop 轨；
+- line_trip 能通过目录校验（`scenario.js:297-300`），但执行时必然被 validateConfig 拒收。
+
+**修复**：二选一。
+- (a) 按 electrochem / capacity 的 B-1(a) 先例：EVENT_KEYS +1，hashProjection 只在显式提供时取值，buildRunConfig 透传。既有 scenarioHash 不变，属 additive，§5③ 改写为「EVENT_KEYS +1」。
+- (b) 声明 droop 轨与 line_trip 在场景层不可用，场景解析时对 line_trip 给出结构化拒收，并补一条 scenario.test 负例。
+
+列为新 Q18。
+
+### R-B2-05 · MINOR · line_trip 零参数族的事件编码与引擎现状冲突
+
+**证据**：`engine.js:2713-2716` 规定零参数族（`def.params.length === 0`）的事件 magnitude / unit 为 **null / null**（mg001_v1 的 island_event golden 同源）。§2 却写「magnitude 固定 0.5、unit ''」。golden EV-001 与引擎事件面必须一致，engine-tl 会断言事件字段。
+
+**修复**：二选一并写进 §2。
+- (a) 沿 null / null 先例，0.5 只放在 golden fault 块的 `p_elec_scale` 中；
+- (b) 为 TL line_trip 加一条显式分支，magnitude 写 0.5，并登记偏离零参数先例。
+
+推荐 (a)。
+
+### R-B2-06 · MINOR · 对比页说法不准：跨轨对比会误归因
+
+**证据**：`engine.js:3580-3625` 的 compareRuns 只检查 model_hash、engine、时钟、初始条件、负载曲线和观测定义，**不检查轨键**。integral 基准对 droop 故障 Run 会全部通过，「model_hash 一致」成立，差异会被归因于故障，实际却混入了调速器形态的差异。GT 的 inertia_model 存在同样的缺口（先例），但 §5 把它写成了优点（「model_hash 相同，比对走既有白名单」）。
+
+**修复**：二选一。
+- 增加一项 additive 检查 `governor-model`：两 Run 轨不同则判 fail（禁止归因）。既有 Run 对的结论不变（都为缺省 integral）。
+- 或在 §5 证据包行改写为已知局限并登记。
+
+### R-B2-07 · MINOR · I-11 `--suite tl` 的配置集表述有误
+
+**证据**：引擎没有 line_open 配置面（`tests/engine-tl.test.js:10-11`），只能复现 v1 八局中的 7 局，standalone 只存在于 oracle 侧，所以 §5 哈希行的「v1 八配置」不准确。另外，基线快照工具须先加上 `--suite tl`，再在 v1.19.x 提交的 detached worktree 中「复制当前工具后运行」（I-11 README §3 / §8.1 的流程）。
+
+**修复**：套件写为 7 个引擎映射配置 + TL 默认配置（line_fault 默认参数）+ 显式 `integral` 孪生配置（须与缺省配置相等）。基线生成流程写入 §5。
+
+### R-B2-08 · NOTE · 批准轮还缺的确认项（Q 清单遗漏）
+
+- **Q3 偏离 V1200 R1-1**：R1-1 原文为「纯下垂（瞬时）」，现改为一阶滞后 T_g。Q13 只点名了 R1-3，应扩为「对 R1-1 / R1-3 的改向确认」。
+- **V1200 R0-4「升 approved 前先消除 F-1」**：现在只在 droop 轨成立，默认路径（integral）仍保留 F-1。须新增 **Q17**：TL 的 UI 预设 / 系统页默认 Run 是否改为显式 droop（只改 UI 构造的配置，不改引擎缺省，所以不涉及哈希面）。还须写明 C-3 的 scope.classify 以 `governor_model === 'droop'` 为 approved 条件（面⑥ additive）。
+- **Q18**：场景层可达性，见 R-B2-04。
+- **Q19**：line_trip 事件编码，见 R-B2-05。
+- R-TLV2-04 已在列 ✓。
+
+### R-B2-09 · NOTE · 文字登记项
+
+- 已钉 FMU 包 manifest 中的「zero-eigenvalue equilibrium manifold (spec 3.3)」只对 integral 轨成立，V312 §13 第二批更新文字时须注明。
+- 本波面①②③④⑦ 都有 additive 增长，V1_FACES §24 须加一行（ROADMAP §4 条件项），§5 尚未写明。
+- FAULT_CATALOG §9 中既有的 line_fault 行**保持不变**：v1 integral 轨仍有效，只新增 line_trip 行与 droop 轨说明。
+
+### 第二批破坏 / 改动清单（增轨方案修订版——取代第一轮清单）
+
+| 文件 | 改动 | 既有断言 |
+|---|---|---|
+| `tests/engine-tl.test.js` | **只追加**：v2 golden 块（droop 配置 `governor_model:'droop'`，8 个引擎映射局含 joint_line_trip）；守卫：line_trip ∧ integral 拒收、GT-001 拒收 line_trip、governor_model 枚举、缺省 ≡ 显式 integral 哈希、非 TL 残留键哈希不变（R-B2-01）、UNITS 不含 `p.u.` 源级守卫；结尾文案 | **全部保持通过**（:155 −11.4°、:158-161 F-1、:178 默认族——integral 路径不变） |
+| `tools/oracle/gt_tl_joint_parity.py` | 增 v2 判据（第二份 golden，壳加轨参数——v1 / v2 的 Run key 同名会冲突，须分两次调用或给 key 加命名空间）；v2 在 linux64 实测后才写入门值 | v1 判据保持 |
+| `tools/backend/py/fmu_runner.py` | 轨参数（如 `--governor droop`）；droop 分支（下垂 + 一阶滞后，line_open 局仍用积分）；TL_RUNS_DROOP 9 局；line_trip 的 scale_at | integral 8 局逐字不变 |
+| `tools/run-g2.mjs` | 第 38 / 40 步 id 字串（判据扩展） | 计数 40 不变 |
+| `src/core/engine.js` | validateConfig 的 governor_model 守卫（R-B2-01(ii)）+ line_trip 前置条件；`:382` 族白名单；simulateTL001 按轨分派（integral 逐字不变）；EVENT_TYPE / TARGET_SIGNAL；buildEvents（零参数编码，R-B2-05）；因果卡按轨选模板（R-B2-02）；compareRuns 可选加 `governor-model` 检查（R-B2-06）；**normalizeConfig 不盖章** | — |
+| `src/core/schema.js` | scenarioView 条件投影（R-B2-01(i)）；validateScenarioConfig 枚举守卫（R-B2-03） | — |
+| `src/core/bundle.js` | 导入时还原 governor_model（R-B2-03） | — |
+| `src/core/scenario.js` | 仅当 Q18 = (a)：EVENT_KEYS +1、hashProjection 显式取值、buildRunConfig 透传；`tests/scenario.test.js` 增源级白名单断言 | 既有 scenarioHash 不变 |
+| `src/core/systems.js` | `TL001.model.governor_droop` 子对象（含 R-B2-02 全部文本）；line_trip 故障条目（排在 line_fault 之后）；TL 的 levelFor / summaryFor；**既有 TL 文本与 GT001 零改** | — |
+| `scripts/verify_golden.py` | import v2 oracle；MODELS `gt_tl_joint_droop`；DEFAULT_MODELS 尾追加 | `gt_tl_joint` 行不变 |
+| `tools/verify-i11-bitidentity.mjs` + 基线文件 | `--suite tl`（R-B2-07）；TL 基线归档 | legacy / gt 套件不变 |
+| `tests/bundle.test.js` | v1 TL 包导入夹具 + droop 包往返 | — |
+| `src/core/scope.js` | 仅 C-3：TL ∧ droop ⇒ approved（面⑥ additive） | 既有分类不变 |
+| 文档 | FAULT_CATALOG §9 增行；V1_FACES §24 增行；V312 §13 / §14 文字；ROADMAP §1（golden 18 / 注册行 16）；README | 既有 line_fault 行不变 |
+
+**已核实不受影响**：`tests/core.test.js`（默认族仍为 line_fault）、`tests/registry.test.js`（runHashInput 不变）、`src/core/checks.js` / `src/core/metrics.js`（TL 检查与指标都和调速器形态无关：检查只有 sampling / conservation / gt-energy-consistency / gt-bat-envelope / units / soc / event-window / energy-balance）、e2e / file-smoke / ui-walkthrough、arena 测试、`tools/oracle/oracle_base.py`、v1 oracle 与 v1 golden。
+
+**文件结束（Round 2）**。
