@@ -1987,3 +1987,9 @@ CHG-YYYYMMDD-NN | 决策 ID | 原决定 → 新决定 | 理由 | 影响文件 | 
   结果：调速器按线路状态切换（接通 = 下垂 K_d≈10 kW/Hz，断开 = 积分）；line_trip = 双回线单回跳闸（p_elec_scale=0.5，1 Run）；新 golden gt_tl_joint_v2 + 新 oracle 文件，v1 冻结，C 内核 / FMU 零改动；C-6 先冻结 agent 代码再生成盲包。
   证据：`NEXT/V1200_WAVE_DESIGN.md` §0–§3。
   **批准人：用户（2026-11-28 指令链）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
+- `CHG-20261129-01`：**V1200 第一批进展——TL 联合轨 v2 规格 v0.3 送批准轮 + C-6 参考 agent 完成**。
+  指令：用户 2026-11-28「开始执行」/ 2026-11-29「继续任务」（承接 CHG-20261128-03）。
+  范围：`NEXT/TL001_V2_G2B_SPEC_DRAFT.md` v0.1→v0.3；双路独立子 agent 评审两轮（`evidence/g2b/TLV2_G2B_REVIEW_A/_B.md`）；`tools/arena-ref-agent.mjs` + `evidence/g10/eval-session-004-internal/`；ROADMAP §2 更新。
+  结果：评审 R1 A=PWC(3) / B=FAIL（R-B-01：直接改引擎调速器 = 既有输入哈希变化 = breaking）→ v0.2 改为新增轨键 `governor_model`（零哈希变化）→ R2 A=PWC(1) / B=PWC(2)，条件落 v0.3；C-6 场次 92.7407（agent 先冻结后生成盲包，评分后读 reveal）。
+  证据：上列文件。规格待用户批准（Q1–Q19 / R-TLV2-01..04；Q13 涉及对 V1200 R1-1/R1-3 的改向确认）。
+  **批准人：用户（指令链）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
