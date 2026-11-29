@@ -145,3 +145,97 @@ R-A-03（「GLJ-1…6 沿用」不成立——瞬时下垂使 host 回路 O(h) �
 ---
 
 **文件结束**。TLV2_G2B_REVIEW_A（评审 A，2026-11-28，对象 v0.1）。
+
+---
+
+## Round 2 (v0.2)
+
+- **评审日期**：2026-11-29；**对象**：`TL001_V2_G2B_SPEC_DRAFT.md` **v0.2**（commit 59fc976，198 行）；未读 REVIEW_B。
+- **实跑**（`python3 -I`，`PROTO_KD=7.5 PROTO_TG=0.5`，scratchpad `proto/`：anchors3.py / half3.py / sweep3.py / cct3.py / eig3.py）：
+  proto_v3 与 proto_v2 diff 仅 T_G 一行 + 滞后离散两行（已核）；§3 全表复算；b = 1.0 等角点；proto `self_check()`；
+  h / h/2 / h/4 收敛阶；四态 [f,T3,δ,u] 雅可比特征值（K_D ∈ {7.5,18,50,100} × T_g ∈ {0.05,0.5,2}）；line_fault t_clear 扫描（失步/钳位）；
+  GLJ-2 按 v0.2 定义（r_line 带 s）独立复核。
+
+### verdict（Round 2）
+
+**PASS-WITH-CONDITIONS(1)** —— 三项 MAJOR（R-A-01/02/03）处置充分且实测成立；轨键拆分在物理面无副作用（integral 轨 = v1 原式，
+standalone / healthy / monitor_only 仍与 v1 golden 30 列逐值相等）；滞后引入后接通态全部特征值仍在左半面。唯一条件：
+R-A2-01（因果模板/故障文案按 family 分派、不随轨切换——droop 轨 Run 将显示与自身数据矛盾的积分语义机理）。
+新发现 7 项：MAJOR 1 / MINOR 4 / NOTE 2。
+
+### R-A 处置核对
+
+| 项 | 处置 | 核对结论 |
+|---|---|---|
+| R-A-01 | K_D = 7.5 | **充分**：7.5 × 1.332 = 9.99 kW/Hz → R = 5.005%；sensor_drift ΔP_gen = −2.997 kW ≈ −(P_gen0/R)·(b/f₀) = −(25/0.05)·(0.3/50) = −3.0 ✓ |
+| R-A-02 | 约束 K_D·b_max ≤ 18；删 K_D=20；GLJ-12 | **充分**：b = 1.0 ⇒ u 17.500 / P_gen 15.009 / T3_min 994.8 K（草案 :52/:84 一致）；钳位下沿需 Δf_gov ≥ 3.33 Hz |
+| R-A-03 | T_g = 0.5 s 指数离散 + 采样时刻登记 | **充分**：GLJ-6 worst 0.103（Q_fuel @ i=207）；状态通道恢复近二阶（f 3.75e-6 → 8.9e-7、δ 3.94e-6 → 9.4e-7，比 ≈ 4.2；v0.1 为 4.1e-4 一阶）；命令域通道仍一阶（Q_fuel 0.103 → 0.051）。门余量见 R-A2-02 |
+| R-A-04 | GLJ-2 带 s；GLJ-7 改域 | **充分**（定义层）：按 v0.2 定义独立复核 r_line worst = **0.0**；注意 proto_v3 自身 GLJ-2 未改仍报 10.93 kW（原型未跟进，不影响规格） |
+| R-A-05 | GLJ-9 ±1e-6 | **充分**：u_end 误差 1.9e-10；load_step P_elec_end 误差 6.5e-10 |
+| R-A-06 | §1.4 加模 2π / 存在条件 | **部分**：见 R-A2-03（特征值引用陈旧、存在条件须带 s） |
+| R-A-07 | §3 阻尼勘正 | **部分**：阻尼表述 ✓；峰峰阈值新写法不成立，见 R-A2-04 |
+| R-A-08 | §2 假设登记、零参数族 | **充分**（unit `''` 为治理面取舍，物理无异议） |
+| R-A-09 | GLJ-11/12 | **基本充分**：GLJ-11 实测最大 2.45e-9 rad（actuator_clear）≤ 1e-8 ✓；GLJ-12 只含 b = 1.0 角点，见 R-A2-05 |
+| R-A-10 | 既有文本零改，droop 文本入子对象 | **不充分**：子对象清单未含因果模板 / 故障文案变体，见 R-A2-01 |
+| R-A-11/12/13 | §1.1 / §1.2 / §4 项 6、R-5 | **充分**（R-5 数字陈旧见 R-A2-05） |
+
+### §3 复算（proto_v3，K_D = 7.5，T_g = 0.5）
+
+9 Run 的 u_end / P_gen_end / P_elec_end / δ_end / δ 峰 / f 区间 / T3 区间**全部与草案 :74-82 一致**（例：load_step f [49.8363, 50.0626]、T3 max 1174.80；
+sensor_drift u_end 22.7500000002、T3_min 1119.71；line_fault δ 峰 58.168°、f [49.3706, 50.3740]、T3 [1168.09, 1173.83]；line_trip δ 峰 25.923°、
+δ_end − asin 0.4 = −5.0e-11 rad、P_elec_end − 10 = −1.1e-9 kW；actuator_clear f max 50.0132）。|Δf|max = 0.629 Hz（line_fault）≤ 0.63 ✓。
+GLJ-10 三局逐值相等 ✓；GLJ-8/9/11 实测均在门内 ✓。
+
+### 发现（Round 2）
+
+#### R-A2-01 — MAJOR — 因果模板与故障文案按 family 分派、不感知 `governor_model`：droop 轨将显示积分语义机理
+
+- **证据**：engine.js:3264 `system.causalTemplates[family]`、systems.js:3644 `s.causalTemplates[faultFamily]`——只按 family 取模板，无 cfg 分支。
+  droop 轨会复用：tl-sensor-drift（systems.js:3428-3429「调速器持续减燃料……偏置读数始终高于 50 Hz，调速器不停减燃料」——droop 轨实测 u 降至 22.75 后**恒定**）、
+  tl-line-fault n4（:3404「电池一次调频与调速器积分提供阻尼……收敛至功率平衡流形上由暂态确定的一点」——droop 轨为唯一稳态、调速器阻尼贡献 < 1%）、
+  TL_FAULT_OVERRIDES sensor_drift（:3222-3226「调速器持续减燃料」）。草案 §5① 子对象只列「假设 / 局限 / 方程 / level_on / summary_on」，
+  且 :104 明写「因果模板一字不改」；line_trip 新族也未规划因果模板（causalTemplateId 缺省）。结果：同一页面上机理文字与 Run 自身数据矛盾（I-2 数据诚实面）。
+- **修复**：§5① 增「droop 轨因果模板 / 故障文案变体」：`TL001.model.governor_droop.causalTemplates`（sensor_drift、line_fault、line_trip 三族）+ 故障文案覆盖，
+  由 cfg 感知派生选择（levelFor/summaryFor 先例同构）；既有 integral 模板仍一字不改；line_trip 模板须写「跳闸后 P_max 50 → 25 kW，δ 11.54° → 23.58°（首摆 25.92°）」口径。
+  若治理面不允许 cfg 感知模板，则 droop 轨模板措辞须对两轨同时为真（并在评审 B 线确认 hash 面）。
+
+#### R-A2-02 — MINOR — GLJ-6 门 0.15 对实测 0.103 只有 1.46× 余量，违背本 oracle 的「实测 × ≥10 冻结制」
+
+- **证据**：v1 oracle :589-593 注释「实测登记 ×≥10 冻结制」（v1：0.0130 → 0.15，×11.5）；v0.2 §4 项 6「门维持 0.15（原型 0.103）」。
+  误差来源是命令域通道（Q_fuel / valve_cmd / P_gen_cmd）的一阶项，状态通道仅 2.4e-3（T3）、3.9e-6（δ）。
+- **修复**：GLJ-6 分通道：状态与热力通道门 0.05（实测 T3 2.38e-3 × 21）；命令域通道（Q_fuel_kW、valve_*、P_gen_cmd_kW、eta_cycle_pct）门 1.5（0.103 × 14.6）；
+  或统一门提至 ≥ 1.03 并登记理由。半步对照扩至 joint_line_trip（实测 0.0126）。
+
+#### R-A2-03 — MINOR — §1.4 特征值引用陈旧；存在条件须写事件后 s·P_max
+
+- **证据**：:56「（评审 A，K_D = 10 无滞后）」——v0.2 参数下系统为四态 [f,T3,δ,u]。eig3.py（K_D = 7.5、T_g = 0.5）：基线 −2.388 ± 7.558j、−2.041、−0.490；
+  出口基线 −2.408 ± 7.467j、−2.042、−0.490；line_trip −2.384 ± 4.795j、−2.101、−0.478。扫描 K_D ≤ 100、T_g ∈ [0.05, 2] 均 max Re < −0.25。
+  滞后使调速器对摇摆模态贡献转为**轻微负阻尼**（K_D = 0 时 −2.403 → −2.388，−0.6%），量级可忽略。:57「|P_elec| ≤ P_max」应为 `|P_elec| < s·P_max0`（line_trip 后 s = 0.5；= 时为鞍结点）。
+- **修复**：§1.4 替换为上述四态特征值（注明 K_D = 7.5、T_g = 0.5）；存在条件改严格不等式并带 s。
+
+#### R-A2-04 — MINOR — 「接通态各 Run 末 10 s δ 峰峰 ≤ 1e-8 rad」不成立
+
+- **证据**：:86。实测末 10 s δ 峰峰：sensor_drift **3.16e-8**、actuator_fault **4.04e-8**、line_trip 5.53e-9、line_fault 1.40e-9、load_step 1.67e-9、actuator_clear 8.12e-5。
+- **修复**：改为「≤ 5e-8 rad（actuator_clear 例外 8.1e-5）」或按 Run 列值；该数字为描述性，不宜升为硬断言。
+
+#### R-A2-05 — MINOR — R-5 的 1.093 Hz 为 v0.1 数字；v0.2 参数下为 1.163 Hz（已略超 v1）；GLJ-12 角点集偏窄
+
+- **证据**：:135 R-5「|Δf| = 1.093 Hz」。sweep3.py：line_fault magnitude = 1.0 s ⇒ f_min **48.837 Hz**、|Δf| = **1.163 Hz**（v1 integral 1.159、v0.1 droop 1.093）——
+  滞后削弱了故障窗内的燃料回撤（u 仅 22.66–28.13）。其他角点：load_step 20 kW ⇒ f [49.671, 50.122]、δ_end −23.58° ✓；失步扫描 t_clear 21.5 s ⇒ 滑一极后再同步于 371.5°，u ∈ [18.30, 25.00]，未触钳。
+- **修复**：R-5 改 1.163 Hz（v1 1.159）；GLJ-12 增 load_step 20 kW 与 line_fault 1.0 s 两角点（后者断言有限性 + |Δf| ≤ 1.2 Hz 显式域外登记，不按 1 Hz 硬断言）。
+
+#### R-A2-06 — NOTE — 滞后离散形式须钉死（跨 libm 散差源）
+
+- **证据**：`1 − e^(−h/T_g)` 与 `−expm1(−h/T_g)` 末位不同；JS Math.exp 与 CPython math.exp 不保证同位。引擎↔oracle 为 T-B 门（f 1e-4 Hz），不会越门，
+  但 GLJ-10 / parity「逐位」主张的前提应写明。healthy / monitor_only / standalone 不受影响（u_tgt − u ≡ 0.0）。
+- **修复**：§1.2 钉死「α = 1 − exp(−h/T_g) 于 Run 开始预计算一次，u_next = u + (u_tgt − u)·α」；R-1 sin 散差登记旁增 exp 一行。
+
+#### R-A2-07 — NOTE — 轨键拆分与滞后的其余物理面无问题
+
+- **证据**：(1) 钳位 + 滞后：钳位只作用于 u_tgt，u 为 u 与 u_tgt 的凸组合 ⇒ 恒在 [0, 40]，无积分器 ⇒ 无 windup；actuator 局 u_eff = min(u, u_cap) 语义不变。
+  全 9 Run u ∈ [22.75, 26.18]。(2) 初值 u₀ = 25 = u_tgt(f = 50) ⇒ 起步无跳变。(3) standalone 走 integral 原式 ⇒ 与 v1 逐值相等 ✓；integral 轨引擎路径「逐字不变」在物理面即 v1。
+  (4) line_trip 仅限 droop 轨属治理取舍——物理上 integral 轨跑 line_trip 同样收敛于 asin(0.4)（b = 0，无 F-1），无物理理由要求限定，亦无反对理由。
+  (5) 引擎 droop 轨「无条件下垂」与 oracle 接通局一致；standalone 局仅 oracle/壳可达（R-B-13 已登记）。
+- **修复**：无。
+
+**Round 2 结束**（评审 A，2026-11-29，对象 v0.2）。
