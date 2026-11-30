@@ -117,6 +117,9 @@ import gt001_fmu_oracle  # noqa: E402  GT-001 L1-FMU 镜像轨（GTFMU-G2b-03 / 
 import gt_tl_joint_oracle  # noqa: E402  GT-001 + TL-001 联合轨（GTLJ-G2b-03 / CHG-20261125-01
                            #   批准链 + CHG-20261125-02 轻量实现轮；TL001_FMU_G2B_SPEC_APPROVED
                            #   v1.0 §4 项 5——tier T-B；`_rad_s`/`_rad` 条件支 = Q10 定案）
+import gt_tl_joint_v2_oracle  # noqa: E402  TL 联合轨 v2 droop 轨（V1200 B2-1 / CHG-20261130-01 规格
+                              #   批准 + CHG-20261130-02 执行设计；TL001_V2_G2B_SPEC_APPROVED v1.0
+                              #   §4 项 5——全量独立 oracle、tier T-B、gate 十二键沿用 v1）
 
 MODELS = {
     "fl001": {
@@ -375,6 +378,23 @@ MODELS = {
             ("eta_cycle_end_pct", "%"),
         ],
     },
+    "gt_tl_joint_droop": {
+        # V1200 B2-1（TL001_V2_G2B_SPEC_APPROVED v1.0 §4 项 5——R-B-10 功能后缀命名）：TL 联合轨
+        # v2 droop 调速器轨 golden gt_tl_joint_v2（9 Run / 30 列，tier T-B；oracle=
+        # gt_tl_joint_v2_oracle 出生接入 oracle_base——全量独立实现，不 import v1 oracle）。
+        # 注册行镜像 gt_tl_joint（i_true/i_meas/event_tol/scalars 九键同集；零新 gate 分支）；
+        # `verify_golden.py gt_tl_joint` 维持指 v1（integral 轨参照——声明）。
+        "oracle": gt_tl_joint_v2_oracle,
+        "golden_file": "gt_tl_joint_v2.json",
+        "i_true": "f_true_Hz", "i_meas": "n_meas_rpm",
+        "event_tol": "n_rpm_atol",
+        "scalars": [
+            ("E_source_kWh", "kWh"), ("E_bat_kWh", "kWh"), ("E_load_kWh", "kWh"),
+            ("E_rotor_kWh", "kWh"), ("E_fuel_kWh", "kWh"),
+            ("SOC_true_end_pct", "pp"), ("SOC_est_end_pct", "pp"), ("SOC_err_end_pp", "pp"),
+            ("eta_cycle_end_pct", "%"),
+        ],
+    },
 }
 
 # 默认（无参）运行的 golden 序列（DEC-6：run-g2 步①同一 python 调用内顺序验证，
@@ -395,8 +415,10 @@ MODELS = {
 # 先例形态；步① label 滞后说明沿先例维持登记不修）
 # v1.17.0 十 golden 顺序验证，GTLJ-G2b-03/§4 项 5④，CHG-20261125-02（尾追加 gt_tl_joint——
 # GT-001 + TL-001 联合轨；步① label 滞后说明沿先例维持登记不修）
+# v1.20.0 十一 golden 顺序验证，V1200 B2-1 / TL001_V2 §4 项 5，CHG-20261130-02（尾追加
+# gt_tl_joint_droop——TL 联合轨 v2 droop 轨；Q9=(a) 尾追加不替换；步① label 滞后说明沿先例维持登记不修）
 DEFAULT_MODELS = ["fl001", "fl001_l1", "fc001_l1", "fl001_cap", "gt001_comb", "fc001_fmu",
-                  "gt001_fmu", "gt001_fmu_comb", "mg001_combo", "gt_tl_joint"]
+                  "gt001_fmu", "gt001_fmu_comb", "mg001_combo", "gt_tl_joint", "gt_tl_joint_droop"]
 
 KEY_POINTS = [19.9, 21.5, 26.0, 60.0]
 

@@ -168,6 +168,7 @@ bundle.test 增**全系统往返矩阵**（七系统 × 全族 × 两模式 + �
 | # | 裁定项 | 用户裁定 |
 |---|---|---|
 | — | **B2-0c 实施结果**（CHG-20261130-03） | D-1…D-7 全部修复；bundle.test 38 → 461 断言（往返矩阵 68 例全过）；schema.test +4；I-11 legacy 12/12 · gt 46/46 · tl 9/9 全等；七系统默认包第三方校验 exit 0；DATA_CONTRACT_SPEC §2.5 / §5.1 / 附录 B |
+| — | **B2-1 结果** | v2 oracle（全量独立）+ golden `gt_tl_joint_v2`（9 Run × 30 列）+ verify `gt_tl_joint_droop`；GLJ-1…12 全过；§3 锚点无 > 1e-4 偏差（`evidence/g2b/TLV2_B2-1_EMIT.md`） |
 | R-B2-04 | B2-0c 并入第二批 | **采用 (A)**（用户 2026-11-30） |
 | R-B2-06 | D-7（实现轮发现，同主题并入——按 Lead 默认处理：Python 校验器按包内信号目录「声明才要求」） | 并入 B2-0c 实施，结果待用户知情 |
 | R-B2-05 | Q-C1…C4 + Lead 默认处理 | **全部按推荐定案**（用户 2026-11-30「全部采用同意」）：C1(a) 一采样步能量界；C2(a) 记录指标重跑检查；C3(a) config.json `tracks` + 旧包 CSV 列集推断 / 默认 + warning；C4(a) 契约文字随修、纳入 Q-B2-10 一次审查 |
