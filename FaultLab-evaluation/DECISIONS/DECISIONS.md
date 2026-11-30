@@ -1999,3 +1999,9 @@ CHG-YYYYMMDD-NN | 决策 ID | 原决定 → 新决定 | 理由 | 影响文件 | 
   结果：Q1–Q19 按推荐定案；Q13 确认对 V1200 R1-1（瞬时 → 一阶滞后 T_g 0.5 s、K_D 7.5）与 R1-3（切换 → 增轨 `governor_model`，零哈希变化）的改向；Q17 确认 UI 预设显式 droop、C-3 以 droop 轨为条件；v1.20.0 MINOR 知情确认。第二批开工另行指令。
   证据：`NEXT/TL001_V2_G2B_SPEC_APPROVED.md` §10 / `NEXT/V1200_WAVE_DESIGN.md` §4。
   **批准人：用户（2026-11-30）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
+- `CHG-20261130-02`：**V1200 第二批执行设计 v1 批准——C-4/C-5 实现 + C-3 + S-3 + v1.20.0，开工 B2-0**。
+  指令：用户 2026-11-30「进入第二批次的方案设计，和我进行多轮讨论」→ 第一轮「全部采用同意」→ 第二轮「全部采用同意」。
+  范围：`NEXT/V1200_WAVE_DESIGN.md` §5（执行序 B2-0…B2-6 + Q-B2-1…12）；ROADMAP C-3/C-4/C-5 行 + 新候选 C-8。
+  结果：Q-B2-1…12 全部按推荐——UI 预设经 SystemDef `presets` + `presetConfig()`（defaultConfig 零改）；integral 轨经场景页轨编辑器可达、场景页新建 TL 事件显式写 droop；approved_tl FC 式六族；C-3 验收 = 证据清单 + 一次独立子 agent 符合性审查；单条 droop 教学路径（跨轨路径转 C-8）；锚点偏差 > 1e-4 停报；发布后开 PR 合 main。
+  证据：`NEXT/V1200_WAVE_DESIGN.md` §5.4。
+  **批准人：用户（2026-11-30）；记录人：Lead Agent（云端会话 claude/stoic-hamilton-bd09x8）。**

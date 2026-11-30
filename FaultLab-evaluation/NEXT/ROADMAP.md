@@ -20,11 +20,12 @@
 |---|---|---|---|
 | C-1 | 平台 | TL 联合包 win64 dll（WinLibs 构建 → 重钉 V312 §13） | 用户 Windows 工具链 |
 | C-2 | 平台 | I-11 gt 基线成因判定（Windows 快照 @ 5545892，或放行 Node v26 下载在 Linux 复现） | 用户本机 / 权限放行 |
-| C-3 | 产品 | TL-001 **droop 轨**升 approved（additive——scope 不入哈希；Q17：以 governor_model = droop 为条件） | v1.20 第二批（C-4/C-5 实现后验收） |
-| C-4 | 产品 | TL 联合模式下垂调速器（F-1）——规格 **`TL001_V2_G2B_SPEC_APPROVED` v1.0 已批准**（2026-11-30；新增轨键 `governor_model`，K_D 7.5 / T_g 0.5 s） | **v1.20 第二批实现** |
+| C-3 | 产品 | TL-001 **droop 轨**升 approved（additive——scope 不入哈希；Q17：以 governor_model = droop 为条件；判定口径 FC 式六族——V1200 Q-B2-3） | **v1.20 第二批实施中**（V1200 §5 执行设计 v1） |
+| C-4 | 产品 | TL 联合模式下垂调速器（F-1）——规格 **`TL001_V2_G2B_SPEC_APPROVED` v1.0 已批准**（2026-11-30；新增轨键 `governor_model`，K_D 7.5 / T_g 0.5 s） | **v1.20 第二批实施中**（V1200 §5 执行设计 v1——CHG-20261130-02） |
 | C-5 | 产品 | TL 新故障族 `line_trip`（双回线单回跳闸，droop 轨）——与 C-4 同一规格 | 同上 |
 | C-6 | 运营 | ~~GT 热力链参考 agent + 内部场次~~ **已完成**（`tools/arena-ref-agent.mjs` @5de8a72；eval-session-004-internal 92.7407）；第三方 Agent 会话（D-13）仍待 | — |
 | C-7 | 平台 | darwin64 / .dylib | 有构建环境（R-L64-03） |
+| C-8 | 产品 | TL 跨轨教学路径 `path-tl-001-governor`（integral vs droop 对照——F-1 角点教学；GT cross-depth 先例；V1200 Q-B2-6(b) 未采纳转候选，Q-B2-11） | v1.20.0 发布后 |
 
 ## 3. v2.0.0 观察名单（V2_CONVERGENCE_PRE_RESEARCH §7——v2.0.0 暂无必要）
 
