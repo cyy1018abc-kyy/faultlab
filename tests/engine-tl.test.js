@@ -348,6 +348,22 @@ eq(runs.joint_sensor_drift.events[0].description.indexOf('下垂'), -1, 'v2：in
   ok(!FL.core.compareRuns(gtA, gtB).checks.some((c) => c.id === 'governor-model'), 'v2：非 TL 对比不出现 governor-model 检查（additive 范围）');
 })();
 
+/* C-3（V1200 B2-4 / Q-B2-3(a)，CHG-20261130-02）：droop 轨 approved_tl；integral 轨维持 extension_preview */
+Object.keys(runs2).forEach((key) => eq(runs2[key].manifest.scope, 'approved_tl', 'C-3 v2 ' + key + '：scope = approved_tl'));
+Object.keys(runs).forEach((key) => eq(runs[key].manifest.scope, 'extension_preview', 'C-3 v1 ' + key + '：integral 轨 scope 维持 extension_preview'));
+(() => {
+  const cls = (o) => FL.scope.classify(FL.core.createConfig('TL-001', o));
+  eq(cls({ governor_model: 'droop', initial: { load_kW: 25 } }), 'extension_preview', 'C-3：非 golden 基线负载（25 kW）不入 approved_tl');
+  eq(cls({ governor_model: 'droop', noise: { enabled: true, seed: 1, level: 1 } }), 'extension_preview', 'C-3：噪声开启不入 approved_tl');
+  eq(cls({ governor_model: 'droop', fault: { family: 'line_fault', params: { magnitude: 1.0 }, t_start_s: 30 } }), 'approved_tl', 'C-3：幅值 / 时刻不钉（FC 式）');
+  eq(cls({ governor_model: 'integral' }), 'extension_preview', 'C-3：显式 integral 维持 extension_preview（F-1 角点保留）');
+  eq(FL.scope.classify(FL.systems.presetConfig('TL-001')), 'approved_tl', 'Q-B2-1：UI 起手配置（presetConfig）落在 approved_tl');
+  eq(FL.systems.presetConfig('TL-001').governor_model, 'droop', 'Q-B2-1：presetConfig 显式 droop');
+  eq(FL.systems.defaultConfig('TL-001').governor_model, undefined, 'Q-B2-1：defaultConfig 零改（不盖章）');
+  ['FL-001', 'FC-001', 'GT-001', 'PV-001', 'WT-001', 'MG-001'].forEach((sid) => eq(JSON.stringify(FL.systems.presetConfig(sid)),
+    JSON.stringify(FL.systems.defaultConfig(sid)), 'Q-B2-1：' + sid + ' presetConfig ≡ defaultConfig（无 presets）'));
+})();
+
 /* 场景层（Q18）：EVENT_KEYS +1、显式才入哈希、line_trip 需显式 droop */
 (() => {
   const SC = FL.core.scenario;

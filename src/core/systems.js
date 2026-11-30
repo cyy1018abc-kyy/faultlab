@@ -3556,6 +3556,7 @@
   /* ------------------------------------------------------------------ */
   TL001.model.governor_droop = {
     level_on: 'L0 线路面 · GT 热力链 L1（联合轨 · 下垂调速器轨）',
+    tagline_on: '燃气涡轮机组经两回并联输电线路接入无穷母线：在 20 秒让线路三相短路 0.5 秒或跳开一回线路，看转子加速、功角摆动与再同步。GT+TL 联合功角摇摆演示（下垂调速器轨），非机组/电网动态验证。',
     summary_on: '本运行为下垂调速器轨（governor_model = droop）：线路接通时燃料指令按 u_tgt = clamp(25 − 7.5·(f_gov − 50), 0, 40) 经一阶滞后 T_g = 0.5 s 跟随（输出功率 5% 调差率）；输电线路按两回 6.4 Ω 并联理解（等值 3.2 Ω 不变），可演示单回跳闸（line_trip）。',
     assumptions: [
       { id: 'A-tl-gov-droop', text: '下垂调速器轨（governor_model = droop）：线路接通时燃料指令 u 跟随 u_tgt = clamp(u_ref − K_D·(f_gov − 50), 0, 40)，经一阶滞后 T_g = 0.5 s（指数精确离散，每子步 α = 1 − exp(−h/T_g)）；K_D = 7.5 kW_eq/Hz 对应输出功率 5% 调差率，u_ref = 25 kW_eq（设计点）。' },
@@ -3576,6 +3577,15 @@
       P_gen_cmd_kW: {
         definition: '下垂调速器经一阶滞后输出的燃料指令（等效功率指令域 kW_eq，钳位 [0, 40]）。',
         formula: 'u_tgt = clamp(25 − 7.5·(f_gov − 50), 0, 40), u_next = u + α·(u_tgt − u), α = 1 − exp(−h/0.5)'
+      }
+    },
+    components: {
+      governor: {
+        role: '下垂调速 · K_D = 7.5 kW_eq/Hz · T_g = 0.5 s',
+        description: '按转速传感器通道 f_gov = n_meas/60 计算下垂目标 u_tgt = clamp(25 − 7.5 × (f_gov − 50), 0, 40)，燃料指令经一阶滞后 T_g = 0.5 s 跟随（输出功率 5% 调差率）。'
+      },
+      line: {
+        role: 'X_line = 3.2 Ω（两回 6.4 Ω 并联）· 故障注入点'
       }
     },
     faults: {
@@ -3770,6 +3780,9 @@
   TL001.summaryFor = function (cfg) {
     return tlIsDroop(cfg) ? TL001.summary + TL001.model.governor_droop.summary_on : TL001.summary;
   };
+  TL001.taglineFor = function (cfg) {
+    return tlIsDroop(cfg) ? TL001.model.governor_droop.tagline_on : TL001.tagline;
+  };
   TL001.questionsFor = function (cfg) {
     return (tlIsDroop(cfg) ? TL001.model.governor_droop.questions : TL001.questions).slice();
   };
@@ -3781,6 +3794,13 @@
     Object.keys(o).forEach(function (k) { c[k] = o[k]; });
     return c;
   };
+  TL001.componentFor = function (component, cfg) {
+    var o = tlIsDroop(cfg) && component ? TL001.model.governor_droop.components[component.id] : null;
+    if (!o) return component;
+    var c = clone(component);
+    Object.keys(o).forEach(function (k) { c[k] = o[k]; });
+    return c;
+  };
   TL001.signalFor = function (signal, cfg) {
     var o = tlIsDroop(cfg) && signal ? TL001.model.governor_droop.signals[signal.id] : null;
     if (!o) return signal;
@@ -3788,6 +3808,10 @@
     Object.keys(o).forEach(function (k) { c[k] = o[k]; });
     return c;
   };
+  /* UI 预设（V1200 Q-B2-1(a) / TL001_V2 Q17，CHG-20261130-02）：界面起手配置显式 droop——**不在 defaults
+     盖章**（R-B2-01 ③：defaultConfig 零改、引擎不写默认值）；presets 为 UI 起手覆盖面，不入任何哈希，
+     经 FL.systems.presetConfig 消费（store.systemDraft）。 */
+  TL001.presets = { governor_model: 'droop' };
   TL001.causalTemplateFor = function (family, cfg) {
     var o = tlIsDroop(cfg) ? TL001.model.governor_droop.causalTemplates[family] : null;
     return o || (TL001.causalTemplates ? TL001.causalTemplates[family] : null) || null;
@@ -3895,6 +3919,15 @@
     return cfg;
   }
 
+  /* UI 起手配置（V1200 Q-B2-1(a)）：defaultConfig + SystemDef.presets 覆盖（无 presets 的系统 ≡ defaultConfig）。
+     defaultConfig 保持零改——I-11 tl 套件 TL-001/default 守卫其输出不变。 */
+  function presetConfig(systemId) {
+    var s = requireSystem(systemId);
+    var cfg = defaultConfig(systemId);
+    if (s.presets) Object.keys(s.presets).forEach(function (k) { cfg[k] = clone(s.presets[k]); });
+    return cfg;
+  }
+
   function causalTemplate(systemId, faultFamily) {
     var s = requireSystem(systemId);
     if (!s.causalTemplates) return null;
@@ -3911,6 +3944,7 @@
     list: list,
     get: function (systemId) { return clone(requireSystem(systemId)); },
     defaultConfig: defaultConfig,
+    presetConfig: presetConfig,
     signalMap: signalMap,
     faults: faults,
     fault: faultFor,

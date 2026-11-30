@@ -796,6 +796,18 @@ function importScenarioEnvelope(payload) {
       events: [
         { key: 'ev1', label: '燃料阀卡涩', family: 'actuator_fault', params: { magnitude: 50 }, t_start_s: 20, t_clear_s: 35, feedback_mode: 'closed_loop' }
       ]
+    },
+    /* TL-001 样例（V1200 Q-B2-9(a)，CHG-20261130-02）：场景页新建 TL 事件按 presets 显式写入
+       governor_model = droop（入 scenarioHash——合法新输入；核心缺省语义 integral 不变）；
+       line_trip 仅 droop 轨可用（TL001_V2 §2）。 */
+    'TL-001': {
+      scenario_id: 'sample-tl001-line-trip',
+      version: 1,
+      label: 'TL-001 双回线单回跳闸样例（下垂调速器轨，闭环，@ 20 s）',
+      system: 'TL-001',
+      events: [
+        { key: 'ev1', label: '双回线单回跳闸', family: 'line_trip', params: {}, t_start_s: 20, feedback_mode: 'closed_loop', governor_model: 'droop' }
+      ]
     }
   };
 

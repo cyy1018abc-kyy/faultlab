@@ -3499,6 +3499,10 @@
          （§3.1 项 4 信号目录更新为登记预期面；本字段不入 run_hash/五类哈希）。 */
       signals: deepClone(system.signals).filter(function (sg) {
         return !(sg.onTrackOnly && !series[sg.id]);
+      }).map(function (sg) {
+        /* TL droop 轨信号文本变体（TL001_V2 §5①：P_gen_cmd 公式说明 droop 版；signalFor 仅 droop 生效，
+           元数据不入 run_hash——既有输入零变化） */
+        return (typeof system.signalFor === 'function') ? system.signalFor(sg, cfg) : sg;
       }),
       timeseries: { t: t, signals: series },
       events: events,

@@ -120,6 +120,9 @@
 
   function systemDraft(systemId) {
     try {
+      /* V1200 Q-B2-1(a)：UI 起手配置经 presetConfig（TL-001 显式 droop——C-3 approved 轨）；
+         无 presets 的系统 presetConfig ≡ defaultConfig（既有六系统起手配置逐字不变） */
+      if (FL.systems && FL.systems.presetConfig) return FL.systems.presetConfig(systemId);
       if (FL.systems && FL.systems.defaultConfig) return FL.systems.defaultConfig(systemId);
       if (FL.core && FL.core.createConfig) return FL.core.createConfig(systemId, {});
     } catch (e) { console.error('[store] default config failed', e); }

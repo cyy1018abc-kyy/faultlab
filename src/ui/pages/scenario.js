@@ -149,6 +149,25 @@
     } catch (e) { /* ignore */ }
     return null;
   }
+  /* TL-001 governor_model 事件/Run 展示（TL001_V2_G2B_SPEC_APPROVED v1.0 §5③ / V1200 Q-B2-2(a)，
+     CHG-20261130-02；electrochem chip 先例同构）。事件卡 chip 仅显式键在场时渲染（显式键条件式——缺省
+     不显示）；Run 行 chip：TL Run 恒显（缺省 cfg 无键 ⇒ 显示 integral，与引擎语义一致）。 */
+  const GOVERNOR_LABEL = { integral: '调速器 integral', droop: '调速器 droop' };
+  function governorChipOf(value) {
+    if (value !== 'integral' && value !== 'droop') return null;
+    return ui.chip(GOVERNOR_LABEL[value], {
+      tone: value === 'droop' ? 'warm' : 'neutral',
+      title: 'governor_model = ' + value + '（TL-001 调速器轨：droop = 下垂 + 一阶滞后，已验收；integral = 积分调速器，扩展预览——F-1 角点）'
+    });
+  }
+  /* 声明该轨的系统守卫（核心 scenario.js declaresGovernor 同判据——model.governor_droop 子对象存在；
+     该轨不在 defaults 盖章，R-B2-01 ③） */
+  function declaresGovernor(systemId) {
+    try {
+      const sys = FL.systems.get(systemId);
+      return !!(sys && sys.model && sys.model.governor_droop);
+    } catch (e) { return false; }
+  }
   const MAX_ERROR_ROWS = 12;
 
   let api = null;
@@ -314,7 +333,7 @@
       on: { input: onTextChanged }
     });
 
-    const sampleBtns = ['FL-001', 'FC-001', 'GT-001'].map((sid) => h('button', {
+    const sampleBtns = ['FL-001', 'FC-001', 'GT-001', 'TL-001'].map((sid) => h('button', {
       class: 'btn btn-ghost btn-xs', type: 'button', title: '载入 ' + sid + ' 可直接运行的合法样例场景',
       on: { click: () => loadSample(sid) }
     }, [ui.icon('flask', { size: 11 }), h('span', {}, sid + ' 样例')]));
@@ -515,6 +534,52 @@
       h('span', { class: 'scn-ech-hint' },
         '缺省态键不存在（B-1a）：仅显式选择才写入场景键并入内容哈希，缺省轨由引擎盖章层承载。' +
         '同故障 off ↔ on 成对运行承载跨深度对比——模型深度导致的表达力差异。')
+    ]);
+  }
+
+  /* ===================================================================
+     TL governor_model 事件卡编辑器（V1200 Q-B2-2(a)；electrochem 编辑器先例同构）
+     =================================================================== */
+  /* 事件轨态：'absent'（缺省——键不存在，引擎按 integral 运行）/ 'integral' / 'droop'。显式值写入归一化
+     事件并入 scenarioHash（显式键条件式）；absent 删除键 ⇒ 哈希恢复既有形态。 */
+  function governorPinOf(ev) {
+    return (ev && (ev.governor_model === 'integral' || ev.governor_model === 'droop')) ? ev.governor_model : 'absent';
+  }
+  function setGovernorPin(eventKey, value) {
+    if (!parsedOk()) return;
+    const s = local.parsed.scenario;
+    let ev = null;
+    for (let i = 0; i < s.events.length; i++) {
+      if (s.events[i] && s.events[i].key === eventKey) { ev = s.events[i]; break; }
+    }
+    if (!ev) return;
+    if (value === 'absent') delete ev.governor_model;
+    else if (value === 'integral' || value === 'droop') ev.governor_model = value;
+    else return;
+    const SC = scenarioModule();
+    try { local.scenarioHash = SC ? SC.scenarioHash(s) : null; } catch (e) { local.scenarioHash = null; }
+    syncAll(api.getState(), 'scenario-gov-pin');
+  }
+  function buildGovernorEditor(ev) {
+    const current = governorPinOf(ev);
+    const tripOnly = ev && ev.family === 'line_trip';
+    const seg = ui.segmented({
+      ariaLabel: '调速器轨',
+      value: current,
+      options: [
+        { value: 'absent', label: '默认 integral（未钉轨）', title: '缺省态：场景键 governor_model 不存在，引擎按积分调速器轨运行（扩展预览），场景内容哈希与既有 TL 场景一致', disabled: tripOnly },
+        { value: 'integral', label: '钉 integral', title: '显式写入 governor_model = "integral"（积分调速器轨，扩展预览——F-1 角点教学）', disabled: tripOnly },
+        { value: 'droop', label: '钉 droop', title: '显式写入 governor_model = "droop"（下垂 + 一阶滞后调速器轨，已验收）' }
+      ],
+      onChange: (v) => setGovernorPin(ev.key, v)
+    });
+    seg.dataset.trackKey = ev.key;
+    return h('div', { class: 'scn-ech-edit', dataset: { eventKey: ev.key }, 'data-testid': 'scenario-gov-editor' }, [
+      h('span', { class: 'scn-ech-key mono' }, 'governor_model'),
+      seg,
+      h('span', { class: 'scn-ech-hint' }, tripOnly
+        ? '单回跳闸（line_trip）仅下垂调速器轨可用，需显式 droop。'
+        : '缺省态键不存在：引擎按积分调速器轨运行；界面起手配置为 droop（已验收）。同故障 integral ↔ droop 成对运行可对照调速器形态的差异（差异不归因于故障）。')
     ]);
   }
 
@@ -830,6 +895,9 @@
        键不存在不显示，与场景哈希现实一致；编辑器见 buildCapacityEditor） */
     const capChip = capacityChipOf(ev.capacity_model);
     if (capChip) chips.push(capChip);
+    /* TL-001 governor_model 事件列（V1200 Q-B2-2(a)；仅显式键在场时渲染） */
+    const govChip = governorChipOf(ev.governor_model);
+    if (govChip) chips.push(govChip);
     const paramChips = Object.keys(ev.params || {}).map((k) => {
       const p = def && def.params ? def.params.filter((pp) => pp.key === k)[0] : null;
       const label = p && p.label ? p.label : k;
@@ -850,7 +918,9 @@
         declaresElectrochem(s.system) ? buildElectrochemEditor(ev) : null,
         /* FL capacity_model 编辑器（V140 W5，B-1a 形态 + 组合守卫禁用态；仅声明该轨的
            系统——FL-001，含组合前置 thermal_model 声明守卫） */
-        declaresCapacity(s.system) ? buildCapacityEditor(ev, s.system) : null
+        declaresCapacity(s.system) ? buildCapacityEditor(ev, s.system) : null,
+        /* TL governor_model 编辑器（V1200 Q-B2-2(a)；仅声明该轨的系统——TL-001） */
+        declaresGovernor(s.system) ? buildGovernorEditor(ev) : null
       ])
     ]);
   }
@@ -906,7 +976,9 @@
         /* FL-001 capacity_model Run 列（V140 W5；defaults 盖章后 FL Run 恒带键——
            off 显示「容量模型 off」、on 显示「容量模型 on」，thermal/electrochem 同款口径；
            旧版 Run 无键时 chip 为 null 不渲染） */
-        capacityChipOf(run.config.capacity_model)
+        capacityChipOf(run.config.capacity_model),
+        /* TL-001 governor_model Run 列（V1200 Q-B2-2(a)：只读轨 chip——缺省 cfg 无键 ⇒ integral） */
+        run.systemId === 'TL-001' ? governorChipOf(run.config.governor_model || 'integral') : null
       ]),
       h('div', { class: 'scn-run-metrics' }, metricNodes),
       h('span', { class: 'scn-run-hash mono', title: 'config_hash ' + (run.configHash || '') },

@@ -176,6 +176,14 @@
   }
   /* cfg 在手判据（home.js cfgOf 先例同构）：当前 activeRun 属于本系统时返回其 config；
      levelFor/summaryFor 变体派生（systems.js FL001/FC001 派生入口）与 on 轨面板判据共用。 */
+  /* 部件文本按轨（TL001_V2 §5①：调速器 / 线路部件 droop 变体——systems.js TL001.componentFor；
+     cfg 取当前运行，否则取 UI 起手配置 presetConfig；其余系统无该入口 ⇒ 原样返回） */
+  function compTextOf(sys, c, state0) {
+    if (!c || !sys || typeof sys.componentFor !== 'function') return c;
+    let cfg = runCfgOf(state0, sys);
+    if (!cfg) { try { cfg = FL.systems.presetConfig(sys.id); } catch (e) { cfg = null; } }
+    return sys.componentFor(c, cfg);
+  }
   function runCfgOf(state0, sys) {
     const r = state0 && state0.activeRun;
     return (r && sys && r.systemId === sys.id && r.config) ? r.config : null;
@@ -195,7 +203,9 @@
   function currentFault(sys, draft) {
     const fam = draftFamilyValue(draft);
     if (!fam || fam === 'none') return null;
-    return findFault(sys, fam);
+    const f = findFault(sys, fam);
+    /* TL droop 轨故障文本变体（TL001_V2 §5①——按草稿 governor_model 选取；其余系统无该入口） */
+    return (f && typeof sys.faultFor === 'function') ? sys.faultFor(f, draft) : f;
   }
 
   /* ================================================================== */
@@ -844,7 +854,8 @@
     const nodes = local.refs.nodes;
     ui.clear(nodes);
     local.nodeMeta = {};
-    layout.comps.forEach((c) => {
+    layout.comps.forEach((c0) => {
+      const c = compTextOf(sys, c0, state());
       const longLabel = String(c.label || '').length >= 9;
       const btn = el('button', {
         class: 'sys-node' + (longLabel ? ' is-long' : ''), type: 'button',
@@ -1704,7 +1715,8 @@
     return { rows, values };
   }
 
-  function buildInspectorContent(sys, state0, run, comp) {
+  function buildInspectorContent(sys, state0, run, comp0) {
+    const comp = compTextOf(sys, comp0, state0);
     const host = local.refs.inspBody;
     ui.clear(host);
     local.inspectorValues = [];
