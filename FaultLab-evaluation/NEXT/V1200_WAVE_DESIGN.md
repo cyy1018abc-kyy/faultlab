@@ -70,4 +70,54 @@ FAULT_CATALOG）→ host 壳 + parity 切 v2（FMU 不重钉，期望仍逐位�
 
 **第二批**：以 APPROVED v1.0 §4 项 7 / §5 / §6 + 评审 B 第二轮「第二批改动清单」为实施清单；开工另行指令。
 
-**文件结束**。V1200_WAVE_DESIGN v1（2026-11-28，CHG-20261128-03 批准；§4 第一批收口 2026-11-30）。
+## 5. 第二批方案设计（草案 r0——多轮讨论中，2026-11-30）
+
+> 用户 2026-11-30 指令「进入第二批次的方案设计，和我进行多轮讨论」。**已定事项不再讨论**：APPROVED v1.0 的 Q1–Q19
+> （增轨 `governor_model`、K_D 7.5 / T_g 0.5 s、line_trip 零参数族仅 droop 轨、v2 golden 9 Run + 独立 oracle、FMU 不重钉、
+> 既有 TL 输入零哈希变化、Q17 UI 预设 droop / C-3 以 droop 为条件）。本节只处理**落地形态与执行序**。
+
+### 5.1 执行序（草案，串行，各段独立提交）
+
+```text
+B2-0 基线先行（先于任何产品代码提交——R-B2-07 / R-B-04 流程）：tools/verify-i11-bitidentity.mjs 增 --suite tl
+     （引擎 7 局 + 缺省 + 显式 integral 孪生）→ 在 b2f5dc4（main：v1.19.x + 第一批，零产品代码改动）detached worktree
+     生成 TL 基线并归档；同一 HEAD 导出 v1 TL 证据包夹具（sensor_drift + line_fault）入 tests/
+B2-1 oracle + golden：tools/oracle/gt_tl_joint_v2_oracle.py（全量独立）→ emit data/golden/gt_tl_joint_v2.json（9 Run × 30 列）
+     → verify_golden MODELS gt_tl_joint_droop + DEFAULT_MODELS 尾追加；GLJ-1…12 全过；§3 原型锚点复算比对（Q-B2-7）
+B2-2 引擎 C-4/C-5：engine（validateConfig 四约束 / 族白名单 / simulateTL001 分派 / buildEvents 零参数 / 因果模板按轨 /
+     compareRuns governor-model）+ schema 条件投影 + scenario EVENT_KEYS + bundle 还原 + systems governor_droop 子对象
+     + line_trip 条目；engine-tl.test 只追加；bundle.test 两夹具；I-11 legacy / gt / tl 三套全等
+B2-3 FMU 壳 + parity：fmu_runner 轨参数 + TL_RUNS_DROOP 9 局；gt_tl_joint_parity 增 v2 判据（linux64 实测后写门值）；
+     run-g2 第 38 / 40 步判据扩展（步数 40 不变）
+B2-4 C-3 + UI：scope approved_tl（Q-B2-3）；UI 预设 droop（Q-B2-1）；场景页轨编辑器（Q-B2-2）；首页徽章 / 文案（Q-B2-5）
+B2-5 S-3：TL 教学路径（Q-B2-6）
+B2-6 验收（Q-B2-4）→ 文档（FAULT_CATALOG / V1_FACES §24 / V312 §13–§14 / ROADMAP）→ 门禁 → v1.20.0 发布（ROADMAP §4 四处同步）
+```
+
+### 5.2 讨论点（第一轮）
+
+| # | 问题 | 候选 | Lead 推荐 |
+|---|---|---|---|
+| Q-B2-1 | **UI 预设 droop 的落点**（Q17 要求 UI 预设显式 droop，而 §5① / R-B2-01③ 禁止在 `defaults` 盖章、引擎不写默认值） | (a) SystemDef 增不入哈希的 `presets` 字段 + core 新函数 `presetConfig(id)` = defaultConfig + 预设覆盖；store.systemDraft 改调它；`defaultConfig` 零改（I-11 默认配置仍为 integral）；(b) 仅在 store.js 对 TL 硬编码注入；(c) 改 defaultConfig——违反 §5①，排除 | **(a)**（node 可测、单一事实源） |
+| Q-B2-2 | **integral 轨在 UI 的可达性**（预设改 droop 后 F-1 角点如何到达） | (a) 场景页 governor_model 事件卡编辑器（electrochem 先例）+ Run 行只读轨 chip；系统声明判据改用 `model.governor_droop` 存在（`defaults` 无此键）；(b) 另在系统页加开关；(c) UI 不提供，仅场景 JSON / 包导入 | **(a)** |
+| Q-B2-3 | **approved_tl 判定口径**（scope.js classify 新分支） | (a) FC 式：TL-001 ∧ gt.sync.tl.l0 / 1.0.0 ∧ governor_model = droop ∧ 默认时长 / 步长 / 初值 ∧ 无噪声 ∧ 族 ∈ 六族（none / sensor_drift / load_step / actuator_fault / line_fault / line_trip）∧ 两模式，幅值时刻不钉；(b) FL 式：再把幅值与时刻钉到 golden 锚点；(c) (a) 但 line_fault 幅值设上限（R-5：1.0 s 越 1 Hz 域） | **(a)**（R-5 维持登记局限） |
+| Q-B2-4 | **C-3 验收轮形态** | (a) 证据清单验收（Lead 执行：engine↔v2 golden 逐点 + verify + parity v2 + I-11 零变化 + GLJ-8…12）→ 用户签；(b) (a) + **一个独立子 agent 做实现↔规格符合性审查**（逐条对照 §4 / §5 约束与评审 B 改动清单核 diff），Lead 处置后用户签 | **(b)**（约 15 个文件；R-B2-01 四约束易被无意破坏） |
+| Q-B2-5 | **首页徽章 / 系统介绍文案** | (a) TL 卡徽章「已验收（droop 轨）」warm 色（FC 同款）；shell 介绍文案去「扩展预览」改为 droop 轨已验收；integral Run 的 Run 级 scope 仍显示扩展预览；(b) 卡片维持「扩展预览」，只在 Run 级 scope 显示 approved | **(a)** |
+| Q-B2-6 | **S-3 教学路径形态**（五步骨架：系统页 → 信号页 → 仅监测对照 → 因果页 → 场景页） | (a) 一条 droop 主线 `path-tl-001`：① 线路 / 调速器注入点 ② line_fault 功角摇摆与电池下垂阻尼 ③ sensor_drift 闭环 vs 仅监测（模板语义不变）④ tl-line-trip 因果（功角 11.5° → 23.6° 重定位）⑤ 场景 3 事件（line_fault / line_trip / sensor_drift，全 droop）；F-1 只作 aside 文案；(b) (a) + 第二条跨轨路径 `path-tl-001-governor`（integral vs droop，GT cross-depth 先例）；(c) 单路径，③ 改为 integral vs droop | **(a)**（S-3 最小形态；(b) 可入候选） |
+| Q-B2-7 | **emit 复算与 §3 原型锚点偏差处置** | (a) GLJ-8…12 硬断言不过即停；§3 展示锚点相对偏差 > 1e-4 停并报告用户、不自行改规格；以内则以正式值入证据；(b) 一律以正式 oracle 为准，仅登记差异 | **(a)** |
+| Q-B2-8 | **发布与合入** | (a) 第二批终点 = v1.20.0 发布提交 + 开 PR 合 main（PR #4 先例）；(b) 只推分支，PR 另行指令 | **(a)** |
+
+### 5.3 Lead 默认处理（无异议即采纳）
+
+- parity v1 / v2 Run key 同名：**分两次调用**（各对各 golden），不改 key 命名；
+- 每段独立提交、推送 `claude/stoic-hamilton-bd09x8`；golden emit 与 parity 实测在本容器 linux64；
+- `copy-guard` 对新文案（子对象 / 因果模板 / 教学路径 / 徽章）全量过；run-g2 全量作为 B2-2 起每段的回归门。
+
+### 5.4 用户裁定留白
+
+| # | 裁定项 | 用户裁定 |
+|---|---|---|
+| R-B2-01 | Q-B2-1…8 | （待第一轮） |
+| R-B2-02 | §5.1 执行序 | （待第一轮） |
+
+V1200_WAVE_DESIGN v1（2026-11-28，CHG-20261128-03 批准；§4 第一批收口 2026-11-30；§5 第二批方案草案 r0 2026-11-30）。
