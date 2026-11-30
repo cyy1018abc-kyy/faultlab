@@ -58,4 +58,16 @@ v2 新 oracle + `gt_tl_joint_v2` emit + verify 注册 → 引擎 simulateTL001 �
 FAULT_CATALOG）→ host 壳 + parity 切 v2（FMU 不重钉，期望仍逐位一致）→ C-3 TL-001 升 approved（scope additive +
 验收轮）→ S-3 TL 教学路径 → 门禁 + v1.20.0 发布（按 ROADMAP §4 四处同步）。
 
-**文件结束**。V1200_WAVE_DESIGN v1（2026-11-28，CHG-20261128-03 批准）。
+## 4. 第一批收口（2026-11-30，CHG-20261130-01）
+
+| 项 | 结果 |
+|---|---|
+| B1-1/B1-2 规格 | `TL001_V2_G2B_SPEC_APPROVED.md` v1.0（v0.1→v0.3；双路独立子 agent 评审两轮：R1 A=PWC(3)/B=FAIL → R2 A=PWC(1)/B=PWC(2)，条件落正文） |
+| B1-3 批准 | 用户 2026-11-30：规格获批；Q1–Q19 按推荐；**Q13 / Q17 统一确认** |
+| B1-4 C-6 | `tools/arena-ref-agent.mjs` @5de8a72 + eval-session-004-internal 92.7407 |
+| **对 §1 的改向（Q13 确认）** | **R1-1**：「瞬时」下垂 → **一阶滞后 T_g = 0.5 s**，K_D 10 → **7.5**（输出功率 5%）；**R1-3**：golden「切换」→「**增轨**」——新增轨键 `governor_model`（缺省 integral = v1 逐位不变；droop = 新轨），v1 golden 保留为 integral 轨参照，引擎 / 测试 / 壳 / parity 均为 additive 增轨（R-B-01：直接切换 = 既有输入哈希变化 = V1_FACES §3.2 breaking） |
+| **Q17** | UI 预设显式 droop；C-3 approved 判定以 governor_model = droop 为条件；integral 轨维持 extension_preview（F-1 角点保留） |
+
+**第二批**：以 APPROVED v1.0 §4 项 7 / §5 / §6 + 评审 B 第二轮「第二批改动清单」为实施清单；开工另行指令。
+
+**文件结束**。V1200_WAVE_DESIGN v1（2026-11-28，CHG-20261128-03 批准；§4 第一批收口 2026-11-30）。

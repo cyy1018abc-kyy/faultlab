@@ -2,7 +2,7 @@
 
 > **性质**：唯一的**当前**路线图（V1190_WAVE_DESIGN G3，CHG-20261128-02 起生效）。每一波只改本文件；
 > `V05_ROADMAP.md`…`V08_ROADMAP.md` 冻结为历史，不再追加内容。
-> **最近更新**：2026-11-29（v1.20 第一批：C-4/C-5 规格送批准轮、C-6 完成）。
+> **最近更新**：2026-11-30（v1.20 第一批收口：C-4/C-5 规格获批、C-6 完成）。
 
 ## 1. 当前产品面（v1.18.0，2026-11-27）
 
@@ -20,8 +20,8 @@
 |---|---|---|---|
 | C-1 | 平台 | TL 联合包 win64 dll（WinLibs 构建 → 重钉 V312 §13） | 用户 Windows 工具链 |
 | C-2 | 平台 | I-11 gt 基线成因判定（Windows 快照 @ 5545892，或放行 Node v26 下载在 Linux 复现） | 用户本机 / 权限放行 |
-| C-3 | 产品 | TL-001 升 approved（additive——scope 不入哈希；FC approved_fc 先例） | 验收轮 |
-| C-4 | 产品 | TL 联合模式下垂调速器（F-1）——**v1.20 第一批**：规格 `TL001_V2_G2B_SPEC_DRAFT` v0.3（新增轨键 `governor_model`），双评审第二轮均 PASS-WITH-CONDITIONS、条件已落正文，**待用户批准** | 用户批准 → 第二批实现 |
+| C-3 | 产品 | TL-001 **droop 轨**升 approved（additive——scope 不入哈希；Q17：以 governor_model = droop 为条件） | v1.20 第二批（C-4/C-5 实现后验收） |
+| C-4 | 产品 | TL 联合模式下垂调速器（F-1）——规格 **`TL001_V2_G2B_SPEC_APPROVED` v1.0 已批准**（2026-11-30；新增轨键 `governor_model`，K_D 7.5 / T_g 0.5 s） | **v1.20 第二批实现** |
 | C-5 | 产品 | TL 新故障族 `line_trip`（双回线单回跳闸，droop 轨）——与 C-4 同一规格 | 同上 |
 | C-6 | 运营 | ~~GT 热力链参考 agent + 内部场次~~ **已完成**（`tools/arena-ref-agent.mjs` @5de8a72；eval-session-004-internal 92.7407）；第三方 Agent 会话（D-13）仍待 | — |
 | C-7 | 平台 | darwin64 / .dylib | 有构建环境（R-L64-03） |
