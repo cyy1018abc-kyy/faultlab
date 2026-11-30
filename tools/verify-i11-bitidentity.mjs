@@ -3,18 +3,19 @@
    run_hash 与 series/metrics 哈希快照（run_hash 由 registry 层计算，G0-DEC-07 契约面）。
 
    用法：
-     node tools/verify-i11-bitidentity.mjs [输出文件] [--suite legacy|gt]   # 快照模式（默认，向后兼容）
-     node tools/verify-i11-bitidentity.mjs --baseline <基线快照.json> [--out <比对结果.json>] [--suite legacy|gt]
+     node tools/verify-i11-bitidentity.mjs [输出文件] [--suite legacy|gt|tl]   # 快照模式（默认，向后兼容）
+     node tools/verify-i11-bitidentity.mjs --baseline <基线快照.json> [--out <比对结果.json>] [--suite legacy|gt|tl]
                                                                      # 比对模式：逐位比对 3 字段
 
    快照模式：生成当前套件配置快照（附代码版本元数据 code.commit_sha/branch/worktree_dirty、node、
              engine_version、generated_at）；给定输出文件则写入，否则打印到 stdout。
    比对模式：生成当前快照并与基线快照逐配置比对 run_hash / signals_sha256 / metrics_sha256
-             （legacy = 12 配置 × 3 字段 = 36；gt = 46 配置 × 3 字段 = 138）；打印匹配数 + 差异明细；
+             （legacy = 12 配置 × 3 字段 = 36；gt = 46 配置 × 3 字段 = 138；tl = 9 × 3 = 27）；打印匹配数 + 差异明细；
              --out 给定则写入比对 JSON。退出码 0 = 全等；1 = 存在差异 / 快照读取失败 / 参数错误。
    套件（V190 CHG-20261115-09 增补，S3 track wiring 四轨接线验收面）：legacy = 既有 12 配置
              （默认——既有基线兼容）；gt = legacy + GT-001 4 family × closed_loop/monitor ×
-             4 inertia_model + actuator t_clear 两例（+34 = 46 配置）。
+             4 inertia_model + actuator t_clear 两例（+34 = 46 配置）；tl（V1200 B2-0，CHG-20261130-02）=
+             TL-001 积分轨独立套件 9 配置（见 TL_MATRIX 注释）。
    移植验收（RFC §4 兼容性契约，适配本基线）：移植前后快照逐字段一致 —— run_hash 逐位不变。 */
 'use strict';
 
@@ -77,7 +78,34 @@ const GT_MATRIX = (() => {
   return items;
 })();
 
-const SUITES = { legacy: MATRIX, gt: MATRIX.concat(GT_MATRIX) };
+/* TL 套件（V1200 第二批 B2-0，TL001_V2_G2B_SPEC_APPROVED v1.0 §5 哈希行 / R-B2-07，CHG-20261130-02）：
+   TL-001 积分调速器轨（缺省轨）的 additive 守卫面——gt_tl_joint_v1 golden 中**引擎可复现的 7 局**
+   （joint_gt_standalone 仅 oracle 侧，引擎无线路开断配置面）+ 系统默认配置 + 显式 integral 孪生配置
+   （= 默认配置加 governor_model:'integral'——R-B2-01 ④ 探针：缺省 ≡ 显式 integral 逐位相等）。
+   基线在第二批首个产品代码提交之前的提交（b2f5dc4）生成；第二批前后逐位全等 = 既有 TL 输入零哈希变化。
+   独立套件（不含 legacy——legacy / gt 套件另行比对）。 */
+const TL_MATRIX = (() => {
+  const joint = [
+    ['joint_healthy', { initial: { load_kW: 30 }, fault: { family: 'none' } }],
+    ['joint_load_step', { initial: { load_kW: 30 }, fault: { family: 'load_step', params: { magnitude: 10 }, t_start_s: 20 } }],
+    ['joint_sensor_drift', { initial: { load_kW: 30 }, fault: { family: 'sensor_drift', params: { magnitude: 0.3 }, t_start_s: 20 } }],
+    ['joint_actuator_fault', { initial: { load_kW: 30 }, fault: { family: 'actuator_fault', params: { magnitude: 50 }, t_start_s: 20 } }],
+    ['joint_actuator_clear', { initial: { load_kW: 30 }, fault: { family: 'actuator_fault', params: { magnitude: 50 }, t_start_s: 20, t_clear_s: 35 } }],
+    ['joint_monitor_only', { initial: { load_kW: 30 }, fault: { family: 'sensor_drift', params: { magnitude: 0.3 }, t_start_s: 20 }, feedback_mode: 'monitor' }],
+    ['joint_line_fault', { initial: { load_kW: 20 }, fault: { family: 'line_fault', params: { magnitude: 0.5 }, t_start_s: 20 } }]
+  ];
+  const items = joint.map(([key, override]) => ({ tag: 'TL-001/' + key, system: 'TL-001', override }));
+  items.push({ tag: 'TL-001/default', system: 'TL-001', override: {} });
+  items.push({ tag: 'TL-001/default/explicit_integral', system: 'TL-001', override: { governor_model: 'integral' } });
+  return items;
+})();
+
+const SUITES = { legacy: MATRIX, gt: MATRIX.concat(GT_MATRIX), tl: TL_MATRIX };
+const SUITE_PURPOSE = {
+  legacy: '',
+  gt: '——GT 四轨接线扩展套件（V190 CHG-20261115-09）',
+  tl: '——TL 积分轨 additive 守卫套件（V1200 B2-0，CHG-20261130-02）'
+};
 
 function sha256(text) {
   return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
@@ -134,7 +162,7 @@ function baseReport(purpose) {
 function buildSnapshot(suiteName) {
   const suite = SUITES[suiteName] || MATRIX;
   const report = baseReport('I-11 plant 接口移植逐位一致性快照（CHG-20261030-07）'
-    + (suiteName === 'gt' ? '——GT 四轨接线扩展套件（V190 CHG-20261115-09）' : ''));
+    + (SUITE_PURPOSE[suiteName] || ''));
   const runs = {};
   for (const item of suite) {
     const cfg = core.createConfig(item.system, item.override);
@@ -156,11 +184,12 @@ function buildSnapshot(suiteName) {
 /* --------------------------------------------------------------- 命令行 */
 const USAGE = [
   '用法：',
-  '  node tools/verify-i11-bitidentity.mjs [输出文件] [--suite legacy|gt]        # 快照（默认 legacy）',
-  '  node tools/verify-i11-bitidentity.mjs --baseline <基线快照.json> [--out <比对结果.json>] [--suite legacy|gt]',
+  '  node tools/verify-i11-bitidentity.mjs [输出文件] [--suite legacy|gt|tl]        # 快照（默认 legacy）',
+  '  node tools/verify-i11-bitidentity.mjs --baseline <基线快照.json> [--out <比对结果.json>] [--suite legacy|gt|tl]',
   '',
   '  套件：legacy = 既有 12 配置（默认——既有基线兼容）；gt = legacy + GT-001 四轨接线扩展 34 配置',
-  '  （4 family × closed_loop/monitor × 4 inertia_model + actuator t_clear 两例 = 46 配置 × 3 字段）。'
+  '  （4 family × closed_loop/monitor × 4 inertia_model + actuator t_clear 两例 = 46 配置 × 3 字段）；',
+  '  tl = TL-001 积分轨独立套件 9 配置（gt_tl_joint_v1 引擎 7 局 + 默认 + 显式 integral 孪生 = 27 字段）。'
 ].join('\n');
 
 function parseArgs(argv) {
@@ -272,7 +301,7 @@ function runComparison(baselinePath, outPath, suiteName) {
   const match = fieldsMatched === fieldsCompared && missing.length === 0 && extra.length === 0;
   const report = {
     purpose: 'I-11 plant 接口移植逐位一致性比对（CHG-20261030-07）'
-      + (suiteName === 'gt' ? '——GT 四轨接线扩展套件（V190 CHG-20261115-09）' : ''),
+      + (SUITE_PURPOSE[suiteName] || ''),
     generated_at: current.generated_at,
     baseline_path: baselinePath,
     baseline: {

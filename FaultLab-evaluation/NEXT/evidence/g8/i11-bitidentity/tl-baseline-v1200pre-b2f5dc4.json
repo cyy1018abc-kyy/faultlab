@@ -1,0 +1,58 @@
+{
+  "purpose": "I-11 plant 接口移植逐位一致性快照（CHG-20261030-07）——TL 积分轨 additive 守卫套件（V1200 B2-0，CHG-20261130-02）",
+  "code": {
+    "commit_sha": "b2f5dc43141dcea18fe6ce754b3c7862ecf2f5a8",
+    "branch": "HEAD",
+    "worktree_dirty": false
+  },
+  "node": "v22.23.5",
+  "engine_version": "0.1.0",
+  "generated_at": "2026-11-30T15:50:35.028Z",
+  "runs": {
+    "TL-001/joint_healthy": {
+      "run_hash": "1503e9600117a66a36d77bac090006fde843c6597928e84387518e1617227e5c",
+      "signals_sha256": "0674bc3ea2f4eadaeaf1f6bcffa153b8e5a828f16cc428c0cb76b7ce7c8c86e6",
+      "metrics_sha256": "f2b5f45c80eb0c3bb4aae855e09e5819d8b3e38f41821b08787483378c00ba9d"
+    },
+    "TL-001/joint_load_step": {
+      "run_hash": "00954f97e8ce13257f7e69ae6e6ef819b10b08c0829622df95a6e57a7f25f8f7",
+      "signals_sha256": "637353c0b19db5dc683e86bbcf94744f8bf6858c4d421b7d96ea2dc501c2dd87",
+      "metrics_sha256": "5a51deef01304fc4e33f21c092b146c9e143919941e6c6c7f9cc614ace09b3d5"
+    },
+    "TL-001/joint_sensor_drift": {
+      "run_hash": "13e1ccd922441fb4346d1e0f69094112352e76b8dd75f039802452251a0e6c79",
+      "signals_sha256": "0218d5dbd916070e513ca674fec6a7c840d2b20ea40cdc5f15ed3d43b29ba75d",
+      "metrics_sha256": "594048e262225a16d41296d8a0bda9231d7e0f6d84ae03cc33367f885dd62681"
+    },
+    "TL-001/joint_actuator_fault": {
+      "run_hash": "04bbb1536784a6b13cc5385ebbf8fcd9f8657e3d253d2cbd7610be5c93dc28fb",
+      "signals_sha256": "78b85c4c64bf78f069e461d615aadfce65e413f37ccf8330aaf092ccfa7f9253",
+      "metrics_sha256": "4c2d524636ee8ac32c5b7b74a30acec3b92248249c6901a639287154130686fd"
+    },
+    "TL-001/joint_actuator_clear": {
+      "run_hash": "e6199a910698ba1b9b7e0daa72e0036114061cbdbd09490d128d47aa7070e38d",
+      "signals_sha256": "244ddc6b055ea51f60d798c36d27140ba918fa4d478bf3fe6cf93f200b4bea15",
+      "metrics_sha256": "0925a7cbd1690a661bf7910676ecacaaac51c418b37022bcf2d87c782918d0ea"
+    },
+    "TL-001/joint_monitor_only": {
+      "run_hash": "b3405525ccac0b179a51d393d6780e6df3d60b1ded89b430b348657579670380",
+      "signals_sha256": "8723aedc45bb5677340049ff520a13f8588d643e79dfec7830944b5d8f6fd5d7",
+      "metrics_sha256": "a0e1a26378b3aa472065b04a55a030d42b5d784e13e4c76e843540581bc86565"
+    },
+    "TL-001/joint_line_fault": {
+      "run_hash": "b16b4fc73fd4c94a233beb186ce07c101cd31ef2410cc87998a37b7bea2ce22f",
+      "signals_sha256": "0320c7a22edeb54334a4671a8542b9d16d54a73effcfced541876002913e9fa4",
+      "metrics_sha256": "fc5cbd49d53f4b0729c5955271a9f84da0638305a42f88b508aea8213b13f214"
+    },
+    "TL-001/default": {
+      "run_hash": "b16b4fc73fd4c94a233beb186ce07c101cd31ef2410cc87998a37b7bea2ce22f",
+      "signals_sha256": "0320c7a22edeb54334a4671a8542b9d16d54a73effcfced541876002913e9fa4",
+      "metrics_sha256": "4b9c331f1894ac7c679c81778d489bebfc8b9e5c64a8b7b3f307c6847713c8b5"
+    },
+    "TL-001/default/explicit_integral": {
+      "run_hash": "b16b4fc73fd4c94a233beb186ce07c101cd31ef2410cc87998a37b7bea2ce22f",
+      "signals_sha256": "0320c7a22edeb54334a4671a8542b9d16d54a73effcfced541876002913e9fa4",
+      "metrics_sha256": "dfd7b224c475ed0bfe4e51b9233bf01f38011c3d7b7a141662f91e6699d70271"
+    }
+  }
+}
