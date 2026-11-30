@@ -170,6 +170,7 @@ bundle.test 增**全系统往返矩阵**（七系统 × 全族 × 两模式 + �
 | — | **B2-0c 实施结果**（CHG-20261130-03） | D-1…D-7 全部修复；bundle.test 38 → 461 断言（往返矩阵 68 例全过）；schema.test +4；I-11 legacy 12/12 · gt 46/46 · tl 9/9 全等；七系统默认包第三方校验 exit 0；DATA_CONTRACT_SPEC §2.5 / §5.1 / 附录 B |
 | — | **B2-1 结果** | v2 oracle（全量独立）+ golden `gt_tl_joint_v2`（9 Run × 30 列）+ verify `gt_tl_joint_droop`；GLJ-1…12 全过；§3 锚点无 > 1e-4 偏差（`evidence/g2b/TLV2_B2-1_EMIT.md`） |
 | — | **B2-2 结果** | 引擎 governor_model 增轨 + line_trip 族 + SystemDef `governor_droop` 子对象（四个 droop 因果模板含 tl-line-trip）+ 条件投影 + 场景 EVENT_KEYS + 证据包 tracks；engine-tl.test 523 → 1073（v1 断言全保留；引擎↔v2 golden 最大散差 ~1e-12）；四约束探针全过；I-11 legacy / gt / tl 全等；run-g2 40/40 |
+| — | **B2-3 结果** | fmu_runner TL 壳 `--governor droop`（9 Run；integral 8 Run 逐字）；parity v1 判据保留 + v2 判据（两次调用）——linux64 实测 v1 0.0（139,432 值）/ v2 0.0（156,861 值逐位相同），FMU 包不重钉；run-g2 第 38 / 40 步判据扩展（步数 40 不变）；run-g2 40/40 |
 | R-B2-04 | B2-0c 并入第二批 | **采用 (A)**（用户 2026-11-30） |
 | R-B2-06 | D-7（实现轮发现，同主题并入——按 Lead 默认处理：Python 校验器按包内信号目录「声明才要求」） | 并入 B2-0c 实施，结果待用户知情 |
 | R-B2-05 | Q-C1…C4 + Lead 默认处理 | **全部按推荐定案**（用户 2026-11-30「全部采用同意」）：C1(a) 一采样步能量界；C2(a) 记录指标重跑检查；C3(a) config.json `tracks` + 旧包 CSV 列集推断 / 默认 + warning；C4(a) 契约文字随修、纳入 Q-B2-10 一次审查 |
