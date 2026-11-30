@@ -207,7 +207,8 @@
     }
     if (contract && run.config) {
       const sc = contract.scenarioView(run.config);
-      contract.validateScenarioConfig(sc, { p0frozen: false }).forEach((e) => problems.push(e.message));
+      contract.validateScenarioConfig(sc, { p0frozen: false,
+        faultFamily: run.config.fault && run.config.fault.family }).forEach((e) => problems.push(e.message));
       contract.validateEventSnapshots(run.events || [], run.snapshots || [], sc).forEach((e) => problems.push(e.message));
     }
     return { ok: problems.length === 0, problems };

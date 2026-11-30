@@ -2005,3 +2005,9 @@ CHG-YYYYMMDD-NN | 决策 ID | 原决定 → 新决定 | 理由 | 影响文件 | 
   结果：Q-B2-1…12 全部按推荐——UI 预设经 SystemDef `presets` + `presetConfig()`（defaultConfig 零改）；integral 轨经场景页轨编辑器可达、场景页新建 TL 事件显式写 droop；approved_tl FC 式六族；C-3 验收 = 证据清单 + 一次独立子 agent 符合性审查；单条 droop 教学路径（跨轨路径转 C-8）；锚点偏差 > 1e-4 停报；发布后开 PR 合 main。
   证据：`NEXT/V1200_WAVE_DESIGN.md` §5.4。
   **批准人：用户（2026-11-30）；记录人：Lead Agent（云端会话 claude/stoic-hamilton-bd09x8）。**
+- `CHG-20261130-03`：**V1200 B2-0c 证据包导入修复（D-1…D-7）——零哈希变化**。
+  指令：用户 2026-11-30「采用 A，并入 B2-0c 一起修」→ Q-C1…C4「全部采用同意」。
+  范围：`src/core/schema.js`（bias_A 按族、快照按所属事件时刻）/ `bundle.js`（检查以记录指标复核、跨口径一采样步能量界、initial + tracks 实现字段与旧包推断）/ `protocol.js`（传族）/ `tools/verify_bundle.py`（SOC 声明才要求）；tests；DATA_CONTRACT_SPEC §2.5 / §5.1 / 附录 B。
+  结果：七系统全族往返 68/68；bundle.test 461、schema.test 333 全绿；I-11 legacy 12/12 · gt 46/46 · tl 9/9 全等；七系统默认包第三方校验 exit 0。
+  证据：`NEXT/V1200_WAVE_DESIGN.md` §5.6；`NEXT/DATA_CONTRACT_SPEC.md` 附录 B。
+  **批准人：用户（2026-11-30）；记录人：Lead Agent（云端会话 claude/stoic-hamilton-bd09x8）。**

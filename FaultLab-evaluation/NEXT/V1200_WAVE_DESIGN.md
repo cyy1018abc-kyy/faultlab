@@ -131,11 +131,11 @@ B2-6 验收（Q-B2-4）→ 文档（FAULT_CATALOG / V1_FACES §24 / V312 §13–
 | Q-B2-11 | **未采纳候选的登记**（Q-B2-6(b) 跨轨教学路径 integral vs droop） | (a) 入 ROADMAP §2 新候选 **C-8**（产品，TL 跨轨教学路径，依赖 v1.20.0）；(b) 不登记 | **(a)** |
 | Q-B2-12 | **本设计批准形态与开工** | (a) 第二轮裁定后 §5 定稿为「第二批执行设计 v1」+ DECISIONS 短 CHG（CHG-20261130-02），**同一指令即开工 B2-0**；(b) 定稿后另候开工指令 | **(a)** |
 
-### 5.6 B2-0c 证据包导入修复（并入第二批——用户 2026-11-30「采用 A，并入 B2-0c 一起修」；方案草案 r0）
+### 5.6 B2-0c 证据包导入修复（并入第二批——用户 2026-11-30「采用 A，并入 B2-0c 一起修」；方案 v1——R-B2-05 定案）
 
 **发现**（B2-0b 导入回归时）：EvidenceBundle 导出→导入往返在当前代码（= b2f5dc4 产品代码）大面积失败；UI 导入同走
-`FL.bundle.importBundle`（`src/ui/export.js:390`）。**Python 独立校验器 `tools/verify_bundle.py` 对同批包全部通过**——第三方
-离线复核面未受影响，缺陷限于 JS 导入复核面。规格 R-B-04「旧 TL 包导入照常」前提不成立。
+`FL.bundle.importBundle`（`src/ui/export.js:390`）。Python 独立校验器 `tools/verify_bundle.py` 对 FL / FC / GT / MG / TL 包通过，
+**但对 PV / WT 包误报**（D-7——r0 草案「全部通过」系抽样未含 PV / WT，实现轮勘正）。规格 R-B-04「旧 TL 包导入照常」前提不成立。
 
 | # | 类 | 根因（已定位到行） | 影响 |
 |---|---|---|---|
@@ -144,6 +144,7 @@ B2-6 验收（Q-B2-4）→ 文档（FAULT_CATALOG / V1_FACES §24 / V312 §13–
 | D-3 | CN-E08 | `bundle.js:compareRecomputed` 重跑检查时喂**重算（梯形）指标**；引擎侧指标来自子步 / 解析 `integrals`（导入 `integrals: null`）⇒ GT / TL / PV / WT 能量一致性检查重算 fail | 上述四系统几乎全部 Run 被拒 |
 | D-4 | CN-E08 | 跨口径求积：引擎 `analytic_flux` / 子步积分 vs 导入 0.1 s 序列梯形，台阶事件处偏差 ≈ dt·ΔP/2/3600（load_step 1.39e-4、TL line_fault E_bat 3.6e-5）> 容差 1e-5 kWh | FC / GT / MG / TL load_step、TL line_fault 被拒 |
 | D-5 | 静默 | 导入配置还原丢键：`initial` 只还原 load_kW / SOC_pct（G0_W_m2 / v0_ms / p_sched_kW 丢失——但 config.json 投影字段内**有**）；轨键 thermal_model / capacity_model / electrochem_model **不在 config.json**（只还原 inertia_model） | PV / WT / MG / FL / FC 导入后 config 与原 Run 不同；FL thermal on 包重算 energy-balance fail |
+| D-7 | 第三方校验 | `verify_bundle.py` B-08 无条件要求 `initial_SOC_pct`；PV / WT 无 SOC 声明（JS schema R-8 已「声明才要求」） | PV / WT 包第三方离线复核 exit 1 |
 | D-6 | 测试 | `tests/bundle.test.js` fmu_sha256 段位于汇总 / 退出判定**之后**——其断言失败不致测试失败 | 覆盖面假绿 |
 
 **实验**（scratchpad 临时补丁，已还原）：D-1（仅 sensor_drift 校验）+ D-2（快照对齐所属事件 trigger_s）+ D-3（检查以记录指标重跑）
@@ -166,7 +167,9 @@ bundle.test 增**全系统往返矩阵**（七系统 × 全族 × 两模式 + �
 
 | # | 裁定项 | 用户裁定 |
 |---|---|---|
+| — | **B2-0c 实施结果**（CHG-20261130-03） | D-1…D-7 全部修复；bundle.test 38 → 461 断言（往返矩阵 68 例全过）；schema.test +4；I-11 legacy 12/12 · gt 46/46 · tl 9/9 全等；七系统默认包第三方校验 exit 0；DATA_CONTRACT_SPEC §2.5 / §5.1 / 附录 B |
 | R-B2-04 | B2-0c 并入第二批 | **采用 (A)**（用户 2026-11-30） |
-| R-B2-05 | Q-C1…C4 + Lead 默认处理 | （待裁定） |
+| R-B2-06 | D-7（实现轮发现，同主题并入——按 Lead 默认处理：Python 校验器按包内信号目录「声明才要求」） | 并入 B2-0c 实施，结果待用户知情 |
+| R-B2-05 | Q-C1…C4 + Lead 默认处理 | **全部按推荐定案**（用户 2026-11-30「全部采用同意」）：C1(a) 一采样步能量界；C2(a) 记录指标重跑检查；C3(a) config.json `tracks` + 旧包 CSV 列集推断 / 默认 + warning；C4(a) 契约文字随修、纳入 Q-B2-10 一次审查 |
 
 **文件结束**。V1200_WAVE_DESIGN v1（2026-11-28，CHG-20261128-03 批准；§4 第一批收口 2026-11-30；§5 第二批执行设计 v1 2026-11-30——CHG-20261130-02）。

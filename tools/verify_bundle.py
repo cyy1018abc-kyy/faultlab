@@ -13,7 +13,7 @@
   B-06 events.json pre/post 成对且 t_s 一致；
   B-07 metrics.json 数值为有限数或 null（null 必须带 unavailable_reason）；
   B-08 config.json 契约字段面完整（schema_version/model_id/model_version/duration_s/dt_s/
-       fault_time_s/bias_A/feedback_mode/initial_*/noise）。
+       fault_time_s/bias_A/feedback_mode/initial_*/noise；initial_SOC_pct 仅对信号目录声明 SOC 的系统要求）。
 
 run_hash 重算依赖与产品一致的 canonical JSON（JS Number::toString），故由应用内导入路径
 （FL.bundle.importBundle → registry.computeRunHashFromParts）判定；本脚本校验文件层与结构层。
@@ -186,6 +186,16 @@ def main(argv):
         sc = json.loads(raw["config.json"].decode("utf-8"))
         need = ["schema_version", "model_id", "model_version", "duration_s", "dt_s", "fault_time_s",
                 "bias_A", "feedback_mode", "initial_SOC_pct", "initial_load_kW", "noise"]
+        # V1200 B2-0c D-7（CHG-20261130-03）：initial_SOC_pct 按「声明才要求」（JS schema.js R-8 同口径）——
+        # 包内 model_manifest 信号目录无 SOC 信号（PV-001 / WT-001）⇒ 不要求；manifest 不可读时维持既有键面。
+        try:
+            mm = json.loads(raw["model_manifest.json"].decode("utf-8"))
+            sigs = mm.get("signals")
+            if isinstance(sigs, list) and not any(isinstance(x, dict) and str(x.get("id", "")).startswith("SOC")
+                                                   for x in sigs):
+                need.remove("initial_SOC_pct")
+        except Exception:  # noqa: BLE001
+            pass
         miss = [k for k in need if k not in sc]
         rec("B-08-config", not miss, "契约 §2.1 字段齐全" if not miss else "缺少：" + "、".join(miss))
     except Exception as e:  # noqa: BLE001
