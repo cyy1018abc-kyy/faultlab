@@ -1993,3 +1993,9 @@ CHG-YYYYMMDD-NN | 决策 ID | 原决定 → 新决定 | 理由 | 影响文件 | 
   结果：评审 R1 A=PWC(3) / B=FAIL（R-B-01：直接改引擎调速器 = 既有输入哈希变化 = breaking）→ v0.2 改为新增轨键 `governor_model`（零哈希变化）→ R2 A=PWC(1) / B=PWC(2)，条件落 v0.3；C-6 场次 92.7407（agent 先冻结后生成盲包，评分后读 reveal）。
   证据：上列文件。规格待用户批准（Q1–Q19 / R-TLV2-01..04；Q13 涉及对 V1200 R1-1/R1-3 的改向确认）。
   **批准人：用户（指令链）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
+- `CHG-20261130-01`：**TL 联合轨 v2 规格批准（TL001_V2_G2B_SPEC_APPROVED v1.0）——v1.20 第一批收口**。
+  指令：用户 2026-11-30「Q13 和 Q17 统一确认并且采用推荐处理方式；其余各项按推荐处理；规格获批，第一批结束」。
+  范围：规格 git mv DRAFT → APPROVED（正文 = v0.3，零改动）+ 裁定章回填；V1200 §4 第一批收口；ROADMAP C-3/C-4/C-5 行。
+  结果：Q1–Q19 按推荐定案；Q13 确认对 V1200 R1-1（瞬时 → 一阶滞后 T_g 0.5 s、K_D 7.5）与 R1-3（切换 → 增轨 `governor_model`，零哈希变化）的改向；Q17 确认 UI 预设显式 droop、C-3 以 droop 轨为条件；v1.20.0 MINOR 知情确认。第二批开工另行指令。
+  证据：`NEXT/TL001_V2_G2B_SPEC_APPROVED.md` §10 / `NEXT/V1200_WAVE_DESIGN.md` §4。
+  **批准人：用户（2026-11-30）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
