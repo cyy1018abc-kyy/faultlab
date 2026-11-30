@@ -21,6 +21,10 @@
    - **G0-DEC-01…17**：本次评审新增/细化的工程决策（数据契约、验收、范围、治理）。
 3. 任何与 V0.1 原文冲突的决策，均以本文件为准（V0.2 §15.2：冻结批准版后覆盖上游）。
 4. **不得**在未批准前把本文件当作编码依据；批准后，代码与文档不得反向定义本文件。
+5. **CHG 短模板**（v1.19.x 起，V1190_WAVE_DESIGN G2——CHG-20261128-02）：每条 `CHG-*` ≤6 行，依次为
+   **标题行**（编号 + 一句话结论）/ **指令**（用户原话或指令链）/ **范围**（改了哪些面）/ **结果**（关键数字）/
+   **证据**（发布证据或设计文档路径）/ **批准人·记录人**。细节一律写入证据文件，不在台账内展开。
+   本条之前的条目保持原文（不改写历史）。
 
 ---
 
@@ -1966,3 +1970,32 @@ CHG-YYYYMMDD-NN | 决策 ID | 原决定 → 新决定 | 理由 | 影响文件 | 
 - `CHG-20261127-06`：**v1.18.0 发布（G8）——TL-001 联合内核 C99/FMU 链 + I-11 基线重归档（V1180 精简版收口）**。
   承接 CHG-20261127-03/04/05。**① 版本**：APP_VERSION 1.17.0→**1.18.0**（2026-11-27）+ README / index.html meta；FaultLab.html 重建 1819.2 KiB（js=38，×2 幂等）。**② 发布门（Linux 容器）**：run-g2 ×2 **40/40**（104,865 / 104,500 ms）；gt_tl_joint parity 0.0（139,432 值逐位）；verify_golden ×15 + 默认十 全 exit 0；copy-guard 43/0；I-11 对 v1.17.0 新基线 12/12·36/36 + 46/46·138/138；ui-walkthrough 74/74；e2e 95/0；file-smoke 99/0；既有 17 golden 零触碰——证据 `NEXT/evidence/g8/v1180-release.md`。**③ 治理收口（精简）**：V08_ROADMAP §9（v1.18.0 收盘——V08 主线全部兑现或显式处置，V08 收官；v1.19+ 候选六项）；V2_CONVERGENCE_PRE_RESEARCH §6（R-V2-04 重开——清单增补 Q5 / TL 正式化 / 精简治理面 / pow 环境相关性候选；R-V2-01..04 维持待议）；V1_FACES §23；V06_ROADMAP v1.18.0 行。**④ 未随本版**：TL 联合包 win64 dll（用户侧）、adapter（不做）、参考 agent（候选）。**⑤ 用户侧事项**：Windows 回归、I-11 gt 基线成因快照、win64 联合 dll 构建——步骤见发布证据 §4。
   **批准人：用户（CHG-20261127-03 指令链）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
+- `CHG-20261128-01`：**V1190_WAVE_DESIGN v1 批准（v1.19.x 治理波：v2.0.0 清单冻结 + 精简治理面 G1–G7；不切版本）**。
+  指令：用户 2026-11-28「进入 1.19 的方案设计，和我进行多轮讨论，把方案做好」→ 两轮裁定（R1：主轴收敛波 / 过滤标准 / Q5 不做 / 平台运营搁置；R2：清单结论同意 / G1–G6 不增改 / G7 并入 / 不切版本）。
+  结果：v2.0.0 清单 21 项零项通过过滤——暂无必要，转观察名单 6 项；TL 升 approved 与 provenance 正式化移出 v2.0（additive）。
+  证据：`NEXT/V1190_WAVE_DESIGN.md` §1–§3。零代码。
+  **批准人：用户（2026-11-28 指令链）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
+- `CHG-20261128-02`：**v1.19.x 治理波收口——v2.0.0 清单冻结（暂无必要，转观察名单 W-1…W-6）+ 精简治理面 G1–G7 落地；不切版本（产品 1.18.0）**。
+  指令：用户 2026-11-28「执行吧」（承接 CHG-20261128-01）。
+  范围：V2 预研 §7；新建 `NEXT/ROADMAP.md`（单一活路线图，V05–V08 冻结）；DECISIONS §0 第 5 条短模板；V1_FACES §24 修订索引表；V312 §14 provenance 档位正式化；README / run-g2 注释去过期计数。
+  结果：copy-guard 43/0；version.test 通过；run-g2 40/40；改动仅 6 份 .md + run-g2.mjs 注释（非注释行零变化）；17 golden 与全部哈希零触碰。
+  证据：`NEXT/V1190_WAVE_DESIGN.md` §4。
+  **批准人：用户（2026-11-28 指令链）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
+- `CHG-20261128-03`：**V1200_WAVE_DESIGN v1 批准（v1.20 两批：第一批 = TL 联合轨 v2 G2b 规格〔C-4 下垂调速器切换 + C-5 line_trip〕+ C-6 参考 agent；第二批 = v2 实现 + C-3 升 approved + TL 教学路径 → v1.20.0）**。
+  指令：用户 2026-11-28 范围裁定（C-3…C-6、S-1…S-3、两批）→ 第一轮五项全部同意（含「同意使用」子 agent 双评审）。
+  范围：设计文档；零代码。
+  结果：调速器按线路状态切换（接通 = 下垂 K_d≈10 kW/Hz，断开 = 积分）；line_trip = 双回线单回跳闸（p_elec_scale=0.5，1 Run）；新 golden gt_tl_joint_v2 + 新 oracle 文件，v1 冻结，C 内核 / FMU 零改动；C-6 先冻结 agent 代码再生成盲包。
+  证据：`NEXT/V1200_WAVE_DESIGN.md` §0–§3。
+  **批准人：用户（2026-11-28 指令链）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
+- `CHG-20261129-01`：**V1200 第一批进展——TL 联合轨 v2 规格 v0.3 送批准轮 + C-6 参考 agent 完成**。
+  指令：用户 2026-11-28「开始执行」/ 2026-11-29「继续任务」（承接 CHG-20261128-03）。
+  范围：`NEXT/TL001_V2_G2B_SPEC_DRAFT.md` v0.1→v0.3；双路独立子 agent 评审两轮（`evidence/g2b/TLV2_G2B_REVIEW_A/_B.md`）；`tools/arena-ref-agent.mjs` + `evidence/g10/eval-session-004-internal/`；ROADMAP §2 更新。
+  结果：评审 R1 A=PWC(3) / B=FAIL（R-B-01：直接改引擎调速器 = 既有输入哈希变化 = breaking）→ v0.2 改为新增轨键 `governor_model`（零哈希变化）→ R2 A=PWC(1) / B=PWC(2)，条件落 v0.3；C-6 场次 92.7407（agent 先冻结后生成盲包，评分后读 reveal）。
+  证据：上列文件。规格待用户批准（Q1–Q19 / R-TLV2-01..04；Q13 涉及对 V1200 R1-1/R1-3 的改向确认）。
+  **批准人：用户（指令链）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
+- `CHG-20261130-01`：**TL 联合轨 v2 规格批准（TL001_V2_G2B_SPEC_APPROVED v1.0）——v1.20 第一批收口**。
+  指令：用户 2026-11-30「Q13 和 Q17 统一确认并且采用推荐处理方式；其余各项按推荐处理；规格获批，第一批结束」。
+  范围：规格 git mv DRAFT → APPROVED（正文 = v0.3，零改动）+ 裁定章回填；V1200 §4 第一批收口；ROADMAP C-3/C-4/C-5 行。
+  结果：Q1–Q19 按推荐定案；Q13 确认对 V1200 R1-1（瞬时 → 一阶滞后 T_g 0.5 s、K_D 7.5）与 R1-3（切换 → 增轨 `governor_model`，零哈希变化）的改向；Q17 确认 UI 预设显式 droop、C-3 以 droop 轨为条件；v1.20.0 MINOR 知情确认。第二批开工另行指令。
+  证据：`NEXT/TL001_V2_G2B_SPEC_APPROVED.md` §10 / `NEXT/V1200_WAVE_DESIGN.md` §4。
+  **批准人：用户（2026-11-30）；记录人：Lead Agent（云端会话 claude/gallant-fermat-1d24pe）。**
