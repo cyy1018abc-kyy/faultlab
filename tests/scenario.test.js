@@ -705,6 +705,9 @@ ok(errEnv && errEnv.name === 'ScenarioError' && Array.isArray(errEnv.errors) && 
   const iKeys = src.indexOf('var EVENT_KEYS =');
   ok(iKeys !== -1 && src.slice(iKeys, src.indexOf(';', iKeys)).indexOf("'electrochem_model'") !== -1,
     '源级：scenario.js EVENT_KEYS 白名单含 electrochem_model（FCECH-G2b-04 显式 CHG，CHG-20261113-01）');
+  /* V1200 B2-2（TL001_V2 §5③ / Q18，CHG-20261130-01/02）：governor_model 显式 CHG 增入白名单 */
+  ok(iKeys !== -1 && src.slice(iKeys, src.indexOf(';', iKeys)).indexOf("'governor_model'") !== -1,
+    '源级：scenario.js EVENT_KEYS 白名单含 governor_model（TL001_V2 Q18 显式 CHG，CHG-20261130-01/02）');
   const iEnum = src.indexOf('var ELECTROCHEM_MODELS =');
   ok(iEnum !== -1 && src.slice(iEnum, src.indexOf(';', iEnum)).indexOf("['off', 'on']") !== -1,
     "源级：ELECTROCHEM_MODELS = ['off', 'on']（枚举两值，thermal_model §8 同构）");

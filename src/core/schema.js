@@ -149,7 +149,12 @@
          ——本函数零新增键先例维持）：capacity_model 刻意不入投影 ⇒ FL capacity on/off 两轨
          config_hash 同值（FL/FC 现状同款已知局限——轨区分由 run_hash/序列内容承载，
          显式登记不静默，见 validateScenarioConfig capacity_model 守卫注）。 */
-      noise: (cfg.noise && cfg.noise.enabled) ? { seed: cfg.noise.seed, level: cfg.noise.level } : null
+      noise: (cfg.noise && cfg.noise.enabled) ? { seed: cfg.noise.seed, level: cfg.noise.level } : null,
+      /* TL 联合轨 v2 调速器轨（TL001_V2_G2B_SPEC_APPROVED v1.0 §5③ R-B2-01 ①，CHG-20261130-01）：
+         **条件投影**——仅 systemId = TL-001 ∧ 值 = droop 时带键（只看值会让他系统残留键改变
+         config_hash）；缺省 / integral / 他系统 ⇒ undefined，canonicalize 省略 ⇒ 既有 config_hash
+         零变化；droop 配置获独立 config_hash（避免 capacity_model「零投影两轨同 config_hash」局限）。 */
+      governor_model: (cfg.systemId === 'TL-001' && cfg.governor_model === 'droop') ? 'droop' : undefined
     };
   }
 
@@ -242,6 +247,11 @@
         sc.inertia_model !== 'swing' && sc.inertia_model !== 'linear' && sc.inertia_model !== 'thermo' &&
         sc.inertia_model !== 'thermo_comb') {
       bad('inertia_model', 'inertia_model 必须为 swing / linear / thermo / thermo_comb', '检查配置');
+    }
+    /* TL 联合轨 v2 调速器轨（TL001_V2 §5③ R-B2-03）：可缺省，出现时必须合法（证据包 / 外部构造视图） */
+    if (sc.governor_model !== undefined && sc.governor_model !== null &&
+        sc.governor_model !== 'integral' && sc.governor_model !== 'droop') {
+      bad('governor_model', 'governor_model 必须为 integral / droop', '检查配置');
     }
     /* FC-001 电化学轨（FC001_ELECTROCHEM_G2B_SPEC_APPROVED v1.0 §2 B-3 定案采 (a)，CHG-20261113-01；
        thermal_model 先例同构——scenarioView 现状即不投影 thermal_model/electrochem_model）：

@@ -316,7 +316,7 @@ expectCode(() => {
  *   D. B2-0b TL v1 夹具（b2f5dc4 导出——第二批前 integral 轨）导入回归。
  * ------------------------------------------------------------------ */
 (() => {
-  const TRACKS = ['inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model'];
+  const TRACKS = ['inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model', 'governor_model'];
   function mkRun(sys, ov, id) {
     return FL.registry.createRun({ config: core.createConfig(sys, ov), runId: id, createdAt: '2026-11-30T00:00:00Z' });
   }
@@ -347,7 +347,10 @@ expectCode(() => {
     const def = FL.systems._raw.get(sys);
     const fams = ['none'].concat(Array.from(new Set(def.faults.map((f) => f.family))));
     fams.forEach((fam) => ['closed_loop', 'monitor'].forEach((fb) => {
-      roundTrip(sys + '/' + fam + '/' + fb, sys, { fault: { family: fam }, feedback_mode: fb });
+      /* line_trip 仅 droop 轨可用（TL001_V2 §2——V1200 B2-2） */
+      const ov = { fault: { family: fam }, feedback_mode: fb };
+      if (fam === 'line_trip') ov.governor_model = 'droop';
+      roundTrip(sys + '/' + fam + '/' + fb, sys, ov);
       nCases++;
     }));
   });
@@ -363,8 +366,31 @@ expectCode(() => {
     ['FC-001/electrochem_on', 'FC-001', { fault: { family: 'sensor_drift' }, electrochem_model: 'on' }],
     ['PV-001/G0_600', 'PV-001', { fault: { family: 'sensor_drift' }, initial: { G0_W_m2: 600 } }],
     ['WT-001/v0_7', 'WT-001', { fault: { family: 'sensor_drift' }, initial: { v0_ms: 7 } }],
-    ['MG-001/p_sched_-3', 'MG-001', { fault: { family: 'none' }, initial: { p_sched_kW: -3 } }]
+    ['MG-001/p_sched_-3', 'MG-001', { fault: { family: 'none' }, initial: { p_sched_kW: -3 } }],
+    /* V1200 B2-2（R-B2-03）：droop 包往返——轨键不丢（tracks + 条件投影双落点） */
+    ['TL-001/droop/sensor_drift', 'TL-001', { fault: { family: 'sensor_drift' }, governor_model: 'droop' }],
+    ['TL-001/droop/line_fault', 'TL-001', { fault: { family: 'line_fault' }, governor_model: 'droop' }],
+    ['TL-001/droop/actuator_t_clear35', 'TL-001', { fault: { family: 'actuator_fault', t_clear_s: 35 }, governor_model: 'droop' }],
+    ['TL-001/integral_explicit', 'TL-001', { fault: { family: 'sensor_drift' }, governor_model: 'integral' }]
   ].forEach((c) => { roundTrip(c[0], c[1], c[2]); nCases++; });
+  /* droop 包：config.json 契约投影带 governor_model（条件投影 ①）；显式 integral 包投影不带键 */
+  (() => {
+    const d = mkRun('TL-001', { fault: { family: 'line_trip' }, governor_model: 'droop' }, 'GOV-D');
+    const cd = JSON.parse(bundle.buildBundleFiles(d)['config.json']);
+    eq(cd.governor_model, 'droop', 'B2-2 droop 包：config.json 投影 governor_model = droop');
+    eq(cd.tracks && cd.tracks.governor_model, 'droop', 'B2-2 droop 包：config.json tracks.governor_model = droop');
+    const i = mkRun('TL-001', { fault: { family: 'line_fault' }, governor_model: 'integral' }, 'GOV-I');
+    const ci = JSON.parse(bundle.buildBundleFiles(i)['config.json']);
+    eq(ci.governor_model, undefined, 'B2-2 显式 integral 包：投影不带 governor_model（与缺省同 config_hash）');
+    /* 剥离 tracks 后 droop 包仍由投影字段还原轨键 */
+    const f = bundle.buildBundleFiles(d);
+    const c = JSON.parse(f['config.json']);
+    delete c.tracks;
+    f['config.json'] = JSON.stringify(c, null, 2);
+    let imp = null;
+    try { imp = bundle.importBundle(reseal(f), { freeze: false }); } catch (e) { ok(false, 'B2-2 droop 包无 tracks 导入', e.message); }
+    if (imp) eq(imp.config.governor_model, 'droop', 'B2-2 droop 包无 tracks：由投影字段还原 governor_model = droop');
+  })();
   ok(nCases >= 60, 'B2-0c 往返矩阵规模 ≥ 60（实际 ' + nCases + '）');
 
   /* B. 旧包（无 tracks）轨键推断：剥离 config.json tracks 后重封 */

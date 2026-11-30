@@ -71,7 +71,8 @@
   /* V1200 B2-0c D-5：initial 系统专有键 ↔ 契约投影字段（scenarioView initial_* 同名映射） */
   var INITIAL_EXTRA = [['G0_W_m2', 'initial_G0_W_m2'], ['v0_ms', 'initial_v0_ms'], ['p_sched_kW', 'initial_p_sched_kW']];
   /* 模型轨键（实现配置面）——导出写入 config.json tracks，导入还原 */
-  var TRACK_KEYS = ['inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model'];
+  var TRACK_KEYS = ['inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model',
+    'governor_model'];   /* V1200 B2-2：TL 调速器轨（R-B2-03 证据包往返不丢轨键） */
   /* 旧包（无 tracks）轨键推断：仅对系统 defaults 声明了该键的系统生效；判据 = 该轨特有序列列
      （on 轨才有非空值的列）。返回 null = 无法推断（交由系统默认 / normalizeConfig）。 */
   var TRACK_INFERENCE = {

@@ -354,6 +354,16 @@
       }
     }
 
+    /* TL 联合轨 v2 调速器轨键（TL001_V2_G2B_SPEC_APPROVED v1.0 §5③ R-B2-01 四约束，CHG-20261130-01）：
+       ② 缺省按 integral 放行、出现时须在枚举 integral | droop 内；**非 TL 系统不新增拒收**
+       （不照搬上方「已盖章必有值」守卫——残留键对他系统零效应，也不入其 config_hash）；
+       ③ 默认值不盖章（normalizeConfig 不写入该键）。 */
+    if (system.id === 'TL-001' && config.governor_model !== undefined) {
+      if (config.governor_model !== 'integral' && config.governor_model !== 'droop') {
+        push('governor_model', '必须为 integral / droop（当前 ' + String(config.governor_model) + '）');
+      }
+    }
+
     var durForFault = (typeof duration === 'number' && isFinite(duration)) ? duration : system.duration_s;
 
     /* 故障 */
@@ -380,12 +390,18 @@
       /* TL-001 联合轨（TL001_FMU_G2B_SPEC_APPROVED v1.0 §2.1/§2.5，CHG-20261125-02）：GT 三族镜像
          + line_fault（线路三相短路——TL 新族）；既有六系统家族面零改动 */
       if (system.id === 'TL-001') allowed = allowed.concat(['line_fault']);
+      /* TL 联合轨 v2 line_trip（TL001_V2_G2B_SPEC_APPROVED v1.0 §2 / Q14：仅 droop 轨可用——
+         新族无旧合法输入，closed-world 增长为 additive） */
+      if (system.id === 'TL-001') allowed = allowed.concat(['line_trip']);
       if (allowed.indexOf(fcfg.family) === -1) {
         /* 族面文案按系统派生（MG-001 四族；既有五系统消息逐字不变——PV/WT 显式追加
            不改消息面的现状 wart 沿袭，MG 新分支不扩大） */
         push('fault.family', system.id === 'MG-001'
           ? '必须为 none / load_step / shading_link / gust_link / island_event（当前 ' + String(fcfg.family) + '）'
           : '必须为 none / sensor_drift / load_step / actuator_fault（当前 ' + String(fcfg.family) + '）');
+      } else if (system.id === 'TL-001' && fcfg.family === 'line_trip' && config.governor_model !== 'droop') {
+        push('fault.family', 'line_trip（双回线单回跳闸）仅下垂调速器轨可用：需要 governor_model = droop（当前 ' +
+          String(config.governor_model === undefined ? 'integral（缺省）' : config.governor_model) + '）');
       } else {
         var def = findFaultDef(system, fcfg.family);
         if (!def) {
@@ -2436,6 +2452,13 @@
     var isLoad = family === 'load_step';
     var isAct = family === 'actuator_fault';
     var isLine = family === 'line_fault';
+    /* TL 联合轨 v2（TL001_V2_G2B_SPEC_APPROVED v1.0 §1.2/§2，CHG-20261130-01）：governor_model = droop
+       ⇒ 下垂 + 一阶滞后（引擎无 line_open 配置面 ⇒ 无条件下垂——R-B-13）；line_trip ⇒ t ≥ t_start
+       起 p_elec_scale = 1/2 永久。integral（缺省）路径逐字不变。 */
+    var droop = cfg.governor_model === 'droop';
+    var isTrip = family === 'line_trip';
+    var K_D = 7.5, T_G = 0.5, U_REF = 25.0, TRIP_SCALE = 0.5;
+    var ALPHA = 1.0 - Math.exp(-DT_INT / T_G);   /* 每 Run 一次（exp 跨 libm 散差源登记——R-A2-06） */
     var u_cap = isAct ? 40.0 * magnitude / 100.0 : null;
     var tClear = isLine ? tStart + magnitude : (isAct && cfg.fault.t_clear_s != null ? cfg.fault.t_clear_s : null);
     var load0 = cfg.initial.load_kW;
@@ -2447,6 +2470,7 @@
       return !!(isAct && time >= tStart - 1e-9 && !(tClear !== null && time >= tClear - 1e-9));
     }
     function scaleAt(time) {
+      if (isTrip) return (time >= tStart - 1e-9) ? TRIP_SCALE : 1.0;
       return (isLine && time >= tStart - 1e-9 && !(time >= tClear - 1e-9)) ? 0.0 : 1.0;
     }
 
@@ -2532,7 +2556,9 @@
         var scale = scaleAt(time);
         /* ① 调速器积分（EQ-GTL1-9/10——host 面） */
         var fGov = (monitor && isSensor) ? f : f + b;
-        var uNext = clamp(u + KI * (50.0 - fGov) * h, 0.0, 40.0);
+        var uNext = droop
+          ? u + ALPHA * (clamp(U_REF - K_D * (fGov - 50.0), 0.0, 40.0) - u)
+          : clamp(u + KI * (50.0 - fGov) * h, 0.0, 40.0);
         var uEff = cappedAt(time) ? Math.min(uNext, u_cap) : uNext;
         /* ② 联合 RK4（y = [f, T3, δ]） */
         var k1 = chain(f, T3, d, uEff, demand, scale);
@@ -2649,13 +2675,15 @@
        mg001_v1 golden 事件编码同源） */
     shading_link: 'shading_link', gust_link: 'gust_link', island_event: 'island_event',
     /* TL-001 线路三相短路（CHG-20261125-02；gt_tl_joint_v1 golden event_type 同源） */
-    line_fault: 'line_fault' };
+    line_fault: 'line_fault',
+    /* TL 联合轨 v2 单回跳闸（TL001_V2 §2；gt_tl_joint_v2 golden event_type 同源） */
+    line_trip: 'line_trip' };
   var TARGET_SIGNAL = {
     'FL-001': { sensor_drift: 'bias_A', load_step: 'P_load_demand_kW', actuator_fault: 'I_bat_cap_A' },
     'FC-001': { sensor_drift: 'bias_A', load_step: 'P_load_demand_kW', actuator_fault: 'I_fc_cap_A' },
     'GT-001': { sensor_drift: 'n_meas_rpm', load_step: 'P_load_demand_kW', actuator_fault: 'P_gen_cap_kW' },
     /* TL-001 联合轨（CHG-20261125-02）：GT 三族镜像 + line_fault 目标 = 线路传输功率 */
-    'TL-001': { sensor_drift: 'n_meas_rpm', load_step: 'P_load_demand_kW', actuator_fault: 'P_gen_cap_kW', line_fault: 'P_elec_kW' },
+    'TL-001': { sensor_drift: 'n_meas_rpm', load_step: 'P_load_demand_kW', actuator_fault: 'P_gen_cap_kW', line_fault: 'P_elec_kW', line_trip: 'P_elec_kW' },
     /* PV-001 新轨（PV001_G2B_SPEC_APPROVED §2）：sensor_drift 注入点为辐照度偏置，
        shading_step 为物理输入阶跃（有效真实辐照度） */
     'PV-001': { sensor_drift: 'bias_W_m2', shading_step: 'G_true_W_m2' },
@@ -2695,6 +2723,8 @@
     var family = cfg.fault.family;
     if (family === 'none') return [];
     var def = findFaultDef(system, family);
+    /* TL droop 轨文本变体（TL001_V2 §5①：sensor_drift 故障描述 droop 版——仅 droop 新输入生效） */
+    if (def && typeof system.faultFor === 'function') def = system.faultFor(def, cfg);
     var p = def && def.params[0] ? def.params[0] : { unit: '', precision: 0 };
     var target = def ? def.target : 'none';
     var comp = findComponent(system, target);
@@ -3141,6 +3171,10 @@
     (ids || []).forEach(function (idOrText) {
       var found = null;
       (system.model.assumptions || []).forEach(function (a) { if (a.id === idOrText) found = a; });
+      /* TL droop 轨子对象假设（TL001_V2 §5①——id 唯一，integral 模板不引用 ⇒ 既有输出零变化） */
+      if (!found && system.model.governor_droop) {
+        (system.model.governor_droop.assumptions || []).forEach(function (a) { if (a.id === idOrText) found = a; });
+      }
       list.push(found ? (found.id + '：' + found.text) : String(idOrText));
     });
     return list;
@@ -3247,6 +3281,12 @@
     var family = cfg.fault.family;
     var assumptionsAll = (system.model.assumptions || []).map(function (a) { return a.id + '：' + a.text; });
     var limitationsAll = (system.model.limitations || []).slice();
+    /* TL droop 轨（TL001_V2 §5①）：适用假设 / 限制追加子对象条目；模板按轨选取（causal 不入 run_hash） */
+    var tlDroop = system.id === 'TL-001' && cfg.governor_model === 'droop' && system.model.governor_droop;
+    if (tlDroop) {
+      assumptionsAll = assumptionsAll.concat(system.model.governor_droop.assumptions.map(function (a) { return a.id + '：' + a.text; }));
+      limitationsAll = limitationsAll.concat(system.model.governor_droop.limitations);
+    }
     if (family === 'none') {
       return {
         rule_version: CAUSAL_RULE_VERSION,
@@ -3261,7 +3301,9 @@
         monitorContrast: null
       };
     }
-    var tpl = system.causalTemplates && system.causalTemplates[family];
+    var tpl = (typeof system.causalTemplateFor === 'function')
+      ? system.causalTemplateFor(family, cfg)
+      : (system.causalTemplates && system.causalTemplates[family]);
     if (!tpl) {
       return {
         rule_version: CAUSAL_RULE_VERSION,
@@ -3616,6 +3658,15 @@
     var sameLoad = allEqualNumbers(bLoad, tLoad, 1e-9);
     addCheck('load-profile', '负载需求曲线一致', sameLoad,
       sameLoad ? '两个运行的负载需求曲线一致' : '负载需求曲线不一致（如 load_step），不能把差异归因于传感器/执行器故障');
+
+    /* TL 联合轨 v2（TL001_V2 §5 证据包/对比行 R-B2-06）：两 Run 调速器轨不同 ⇒ 差异含调速器形态，
+       不可归因于故障（additive——仅 TL-001 对出现；缺省 ≡ integral） */
+    if (bc.systemId === 'TL-001' || tc.systemId === 'TL-001') {
+      var bGov = bc.governor_model || 'integral';
+      var tGov = tc.governor_model || 'integral';
+      addCheck('governor-model', '调速器轨一致', bGov === tGov,
+        bGov === tGov ? ('governor_model = ' + bGov) : ('调速器轨不一致（' + bGov + ' vs ' + tGov + '），差异含调速器形态，不能归因于故障'));
+    }
 
     var sameObs = observationSignature(baselineRun) === observationSignature(trialRun);
     addCheck('observations', '观测定义一致', sameObs,
