@@ -82,6 +82,7 @@ FAULT_CATALOG）→ host 壳 + parity 切 v2（FMU 不重钉，期望仍逐位�
 B2-0 基线先行（先于任何产品代码提交——R-B2-07 / R-B-04 流程）：tools/verify-i11-bitidentity.mjs 增 --suite tl
      （引擎 7 局 + 缺省 + 显式 integral 孪生）→ 在 b2f5dc4（main：v1.19.x + 第一批，零产品代码改动）detached worktree
      生成 TL 基线并归档；同一 HEAD 导出 v1 TL 证据包夹具（sensor_drift + line_fault）入 tests/
+B2-0c 证据包导入修复（§5.6——R-B2-04 并入；导入侧 + config.json additive 字段，零哈希变化）
 B2-1 oracle + golden：tools/oracle/gt_tl_joint_v2_oracle.py（全量独立）→ emit data/golden/gt_tl_joint_v2.json（9 Run × 30 列）
      → verify_golden MODELS gt_tl_joint_droop + DEFAULT_MODELS 尾追加；GLJ-1…12 全过；§3 原型锚点复算比对（Q-B2-7）
 B2-2 引擎 C-4/C-5：engine（validateConfig 四约束 / 族白名单 / simulateTL001 分派 / buildEvents 零参数 / 因果模板按轨 /
@@ -129,5 +130,43 @@ B2-6 验收（Q-B2-4）→ 文档（FAULT_CATALOG / V1_FACES §24 / V312 §13–
 | Q-B2-10 | **独立子 agent 审查的时点与范围**（Q-B2-4(b)） | (a) **一次**：B2-5 完成后、B2-6 文档 / 发布之前，审全部第二批 diff（基线 b2f5dc4…HEAD）对照规格 §4 / §5 + 评审 B 改动清单 + 本节裁定，结论入 `evidence/g2b/TLV2_IMPL_CONFORMANCE.md`；(b) 分两次：B2-2 后审核心哈希面，B2-5 后审 UI / scope / 教学 | **(a)**（若审出 BLOCKER，修复后同一 agent 复审一轮） |
 | Q-B2-11 | **未采纳候选的登记**（Q-B2-6(b) 跨轨教学路径 integral vs droop） | (a) 入 ROADMAP §2 新候选 **C-8**（产品，TL 跨轨教学路径，依赖 v1.20.0）；(b) 不登记 | **(a)** |
 | Q-B2-12 | **本设计批准形态与开工** | (a) 第二轮裁定后 §5 定稿为「第二批执行设计 v1」+ DECISIONS 短 CHG（CHG-20261130-02），**同一指令即开工 B2-0**；(b) 定稿后另候开工指令 | **(a)** |
+
+### 5.6 B2-0c 证据包导入修复（并入第二批——用户 2026-11-30「采用 A，并入 B2-0c 一起修」；方案草案 r0）
+
+**发现**（B2-0b 导入回归时）：EvidenceBundle 导出→导入往返在当前代码（= b2f5dc4 产品代码）大面积失败；UI 导入同走
+`FL.bundle.importBundle`（`src/ui/export.js:390`）。**Python 独立校验器 `tools/verify_bundle.py` 对同批包全部通过**——第三方
+离线复核面未受影响，缺陷限于 JS 导入复核面。规格 R-B-04「旧 TL 包导入照常」前提不成立。
+
+| # | 类 | 根因（已定位到行） | 影响 |
+|---|---|---|---|
+| D-1 | CN-E02 | `schema.js:225` 对 FL/FC 不分族校验 `bias_A` ≤ 20 A；投影 `bias_A = params.magnitude`（`:125`）⇒ actuator 55% 被当成 55 A | FL actuator（**approved_p0**）/ FC actuator 包导入被拒 |
+| D-2 | CN-E05 | `schema.js:validateEventSnapshots` 要求**所有**快照 t_s = 故障起点；清除事件（actuator t_clear / line_clear / island 重连）快照在其自身时刻 | 带清除事件的 GT / TL / MG Run 被拒 |
+| D-3 | CN-E08 | `bundle.js:compareRecomputed` 重跑检查时喂**重算（梯形）指标**；引擎侧指标来自子步 / 解析 `integrals`（导入 `integrals: null`）⇒ GT / TL / PV / WT 能量一致性检查重算 fail | 上述四系统几乎全部 Run 被拒 |
+| D-4 | CN-E08 | 跨口径求积：引擎 `analytic_flux` / 子步积分 vs 导入 0.1 s 序列梯形，台阶事件处偏差 ≈ dt·ΔP/2/3600（load_step 1.39e-4、TL line_fault E_bat 3.6e-5）> 容差 1e-5 kWh | FC / GT / MG / TL load_step、TL line_fault 被拒 |
+| D-5 | 静默 | 导入配置还原丢键：`initial` 只还原 load_kW / SOC_pct（G0_W_m2 / v0_ms / p_sched_kW 丢失——但 config.json 投影字段内**有**）；轨键 thermal_model / capacity_model / electrochem_model **不在 config.json**（只还原 inertia_model） | PV / WT / MG / FL / FC 导入后 config 与原 Run 不同；FL thermal on 包重算 energy-balance fail |
+| D-6 | 测试 | `tests/bundle.test.js` fmu_sha256 段位于汇总 / 退出判定**之后**——其断言失败不致测试失败 | 覆盖面假绿 |
+
+**实验**（scratchpad 临时补丁，已还原）：D-1（仅 sensor_drift 校验）+ D-2（快照对齐所属事件 trigger_s）+ D-3（检查以记录指标重跑）
+三处最小修复后，GT / TL 全族、GT 四轨、t_clear 三例全部通过；剩余失败 = D-4 与 D-5。
+
+**约束**：只改**导入侧**校验 / 复核 / 还原 + 导出 config.json 的 **additive 实现字段**；`run_hash` / `config_hash` / 既有导出的
+哈希输入零变化（I-11 legacy / gt / tl 三套全等为门）；`verify_bundle.py` 行为不回退。
+
+| # | 问题 | 候选 | Lead 推荐 |
+|---|---|---|---|
+| Q-C1 | D-4 跨口径求积复核容差 | (a) kWh 指标容差 = 1e-5 + dt·max\|P_src\|/3600（「一采样步能量」界——梯形对台阶的误差上界）；(b) 包内 additive 携带引擎 integrals，导入按包内积分精确复核（旧包回退 (a)）；(c) 跨口径指标降为 warn（不拒收） | **(a)**（零包格式变化；复核语义 = 序列与记录指标在求积误差界内一致） |
+| Q-C2 | D-3 检查复核的指标来源 | (a) 以**记录指标** + 导入序列重跑检查（指标一致性由 Q-C1 独立复核）；(b) 仍用重算指标 | **(a)** |
+| Q-C3 | D-5 轨键还原 | (a) 新导出在 config.json 增实现字段 `tracks`（thermal / capacity / electrochem / inertia / governor——不入任何哈希，`fault` / `initial` 实现字段先例）；**旧包缺键**时按 CSV 列集推断（如 thermal 轨特有温度信号存在 ⇒ on），推断不了按系统默认 + `importWarnings`；(b) 旧包缺键一律按默认 + warning；(c) 旧包缺键拒收 | **(a)** |
+| Q-C4 | 契约文字与评审 | (a) DATA_CONTRACT_SPEC §2.5（快照 t_s = **所属事件**时刻）/ §5 / §7.2（复核口径）文字随修；**纳入 Q-B2-10 的一次符合性审查**（不另起评审）；(b) B2-0c 单独子 agent 评审 | **(a)** |
+
+**Lead 默认处理**（无异议即采纳）：D-1 校验仅对 `sensor_drift` 族生效；D-2 快照按 `event_id` 对齐所属事件 `trigger_s`（无对应事件时回落故障起点）；
+`initial` 从 config.json 投影字段（`initial_G0_W_m2` / `initial_v0_ms` / `initial_p_sched_kW`）还原；D-6 把 fmu 段移到汇总之前；
+bundle.test 增**全系统往返矩阵**（七系统 × 全族 × 两模式 + 轨变体 + t_clear 三例）+ B2-0b 的 TL v1 夹具导入断言；
+单独 CHG（CHG-20261130-03），随 v1.20.0 发布。
+
+| # | 裁定项 | 用户裁定 |
+|---|---|---|
+| R-B2-04 | B2-0c 并入第二批 | **采用 (A)**（用户 2026-11-30） |
+| R-B2-05 | Q-C1…C4 + Lead 默认处理 | （待裁定） |
 
 **文件结束**。V1200_WAVE_DESIGN v1（2026-11-28，CHG-20261128-03 批准；§4 第一批收口 2026-11-30；§5 第二批执行设计 v1 2026-11-30——CHG-20261130-02）。
