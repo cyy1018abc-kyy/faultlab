@@ -179,6 +179,8 @@ zip 成员 `create_system` 固定 0 消除宿主差异。darwin64 / `.dylib` 维
 | VR 契约 | 输入 demand_kW / u_eff_kW / p_elec_scale / **line_open**（R2-2 规格偏离登记）+ 参数 delta0_rad；输出 f/T3/δ + 代数链 + P_elec / V_gen / ω |
 | 构建 | `python -I tools/backend/fmu/build_fmu.py --gcc gcc --platform linux64 --tl`（GCC 13.3.0 / glibc 2.39；钉死 CC_FLAGS + -fPIC / -lm） |
 | parity（linux64） | **0.0**——8 Run × 29 列 139,432 值逐位相同（含 -0.0 符号）；门 **1e-9**（R2-3：实测 0 ⇒ 1e-9） |
+| parity v2（linux64，v1.20.0 增——V1200 B2-3） | **0.0**——host 壳 `--governor droop`（下垂调速器属 host，内核与本包零触碰、**不重钉**——TL001_V2 §6 / Q15）× golden `gt_tl_joint_v2` 9 Run × 29 列 156,861 值逐位相同；门 **1e-9**；`gt_tl_joint_parity.py` v1 判据保留 + v2 判据（两次调用） |
+| manifest 文字局限 | 包内 model_manifest 的「zero-eigenvalue equilibrium manifold（spec 3.3）」描述**仅对 integral 调速器轨成立**（droop 轨稳态为唯一平衡点——TL001_V2 §1.4；R-B2-09）；manifest 维持 1.0.0、文字不改（C-1 win64 重钉时同） |
 | win64 | **暂缺**（V1170 DEC-4 / V1180 R1-3：用户 WinLibs 构建后随下一版本发布并重钉本表；此前 Windows parity 记 SKIP） |
 | 重钉纪律 | 编译器/平台矩阵变更 ⇒ 产物字节变更 ⇒ 本表重钉须 CHG（fmu_runner `GT_TL_FMU_SHA256_PINNED` 同步） |
 | 校验面 | fmu_runner.run_gt_tl_joint_shell 装载前 admit() + 钉值强制校验（不符即拒） |
@@ -191,7 +193,7 @@ zip 成员 `create_system` 固定 0 消除宿主差异。darwin64 / `.dylib` 维
 |---|---|---|
 | `analytical_demo` | 浏览器引擎解析/集总行为级演示 | 前端 Run（src/core） |
 | `numerical_simulation` | 后端黑盒数值仿真（准入 A-4：须 self_declared=true） | 后端适配器 Run |
-| `fmu_l1_lumped_unvalidated` | 已批 FMU 轨 L1 集总参数模型（FMI 2.0 CS 内核 + manifest 自述；数值与实现自洽 only，未经实验/硬件验证） | FMU 包 4（fc001_l1 / gt001_l1 / gt001_comb_l1 / gt_tl_joint_l1）+ golden 5（fc001_fmu_v1 / gt001_fmu_v1 / gt001_fmu_comb_v1 / mg001_v2 / gt_tl_joint_v1） |
+| `fmu_l1_lumped_unvalidated` | 已批 FMU 轨 L1 集总参数模型（FMI 2.0 CS 内核 + manifest 自述；数值与实现自洽 only，未经实验/硬件验证） | FMU 包 4（fc001_l1 / gt001_l1 / gt001_comb_l1 / gt_tl_joint_l1）+ golden 6（fc001_fmu_v1 / gt001_fmu_v1 / gt001_fmu_comb_v1 / mg001_v2 / gt_tl_joint_v1 / gt_tl_joint_v2——v1.20.0 增） |
 
 **新增档位纪律**：新档位须经 CHG 写入本表（不再走「例外行」路径）。**机检面不变**：fmu_admission `admit()`
 现行不机检 provenance（docstring 注记照旧）；本节为文字正式化，零代码变更。
