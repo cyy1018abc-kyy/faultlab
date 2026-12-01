@@ -188,6 +188,9 @@
       if (c.systemId === want.systemId && c.modelVersion === want.modelVersion &&
         c.duration_s === want.duration_s && c.dt_s === want.dt_s &&
         c.feedback_mode === want.feedback_mode &&
+        /* V1200 符合性审查 R-C-04：TL 调速器轨须一致（缺省 ≡ integral）——UI 起手改为 droop 后避免复用
+           积分轨基准（对比页 governor-model 检查会判为不可归因） */
+        (c.governor_model || 'integral') === (draft.governor_model || 'integral') &&
         JSON.stringify(c.initial) === JSON.stringify(draft.initial)) {
         state.baselineRun = r;
         return r;

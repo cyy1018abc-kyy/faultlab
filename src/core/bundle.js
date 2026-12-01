@@ -102,7 +102,10 @@
       if (typeof sc[k] === 'string') { cfg[k] = sc[k]; return; }      /* 投影字段（inertia_model 等） */
       if (tracks || declared[k] === undefined) return;                /* 新包未写 = 该系统无此键 */
       var rule = TRACK_INFERENCE[k];
-      if (!rule) return;                                              /* 无推断规则 → normalizeConfig 默认轨 */
+      if (!rule) {                                                    /* 无推断规则 → normalizeConfig 默认轨 */
+        warnings.push('旧版证据包未携带模型轨键：' + k + ' 无序列推断规则，按系统默认轨 ' + String(declared[k]) + ' 还原');   /* R-C-05 */
+        return;
+      }
       var inferred = hasNonNull(csvSignals[rule.signal]) ? 'on' : 'off';
       cfg[k] = inferred;
       warnings.push('旧版证据包未携带模型轨键：' + k + ' 按序列列 ' + rule.signal + ' 推断为 ' + inferred);

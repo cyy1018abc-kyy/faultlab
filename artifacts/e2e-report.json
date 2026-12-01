@@ -1,7 +1,7 @@
 {
   "journey": "fl001-min",
   "ok": true,
-  "pass": 95,
+  "pass": 96,
   "fail": 0,
   "failures": [],
   "environment": {
@@ -15,16 +15,16 @@
       "jsVersion": "15.8.62.31"
     }
   },
-  "generated_at": "2026-11-27T17:50:46.324Z",
+  "generated_at": "2026-12-01T18:40:24.125Z",
   "code": {
-    "commit_sha": "0a4a735cd703a537a1525f2000369215440ad4d7",
-    "branch": "claude/gallant-fermat-1d24pe",
+    "commit_sha": "0430a44620f9e810a1e6572f8d011bd74e7a6b4a",
+    "branch": "claude/stoic-hamilton-bd09x8",
     "worktree_dirty": true
   },
   "execution": {
-    "started_at": "2026-11-27T17:50:12.028Z",
-    "generated_at": "2026-11-27T17:50:46.324Z",
-    "duration_ms": 34296
+    "started_at": "2026-12-01T18:39:49.920Z",
+    "generated_at": "2026-12-01T18:40:24.125Z",
+    "duration_ms": 34205
   },
   "perf": {
     "baseline": {
@@ -81,16 +81,16 @@
         "gate": "mean >= threshold_fps"
       },
       "last_run": {
-        "at": "2026-11-27T17:50:58.041Z",
+        "at": "2026-12-01T18:40:35.829Z",
         "mode": "gate",
         "chrome": "/usr/bin/google-chrome",
-        "heap_mb": 16.12,
+        "heap_mb": 16.84,
         "heap_available": true,
-        "fps_mean": 60,
-        "fps_curve_window": 60,
-        "fps_tab_window": 60,
-        "window_curve_ms": 3215,
-        "window_tabs_ms": 3134,
+        "fps_mean": 59.8,
+        "fps_curve_window": 59.9,
+        "fps_tab_window": 59.7,
+        "window_curve_ms": 3208,
+        "window_tabs_ms": 3150,
         "duration_ms": 11624,
         "notes": [],
         "heap_within": true,

@@ -70,7 +70,7 @@ FAULT_CATALOG）→ host 壳 + parity 切 v2（FMU 不重钉，期望仍逐位�
 
 **第二批**：以 APPROVED v1.0 §4 项 7 / §5 / §6 + 评审 B 第二轮「第二批改动清单」为实施清单；开工另行指令。
 
-## 5. 第二批执行设计 v1（定稿——两轮讨论裁定，CHG-20261130-02，2026-11-30）
+## 5. 第二批执行设计 v1（定稿——两轮讨论裁定，CHG-20261130-02，2026-11-30；收口 CHG-20261201-01，2026-12-01）
 
 > 用户 2026-11-30 指令「进入第二批次的方案设计，和我进行多轮讨论」→ 第一轮「全部采用同意」→ 第二轮「全部采用同意」。**已定事项不再讨论**：APPROVED v1.0 的 Q1–Q19
 > （增轨 `governor_model`、K_D 7.5 / T_g 0.5 s、line_trip 零参数族仅 droop 轨、v2 golden 9 Run + 独立 oracle、FMU 不重钉、
@@ -173,8 +173,11 @@ bundle.test 增**全系统往返矩阵**（七系统 × 全族 × 两模式 + �
 | — | **B2-3 结果** | fmu_runner TL 壳 `--governor droop`（9 Run；integral 8 Run 逐字）；parity v1 判据保留 + v2 判据（两次调用）——linux64 实测 v1 0.0（139,432 值）/ v2 0.0（156,861 值逐位相同），FMU 包不重钉；run-g2 第 38 / 40 步判据扩展（步数 40 不变）；run-g2 40/40 |
 | — | **B2-4 结果** | scope.js `approved_tl`（droop ∧ 六族 × 两模式 ∧ 负载 ∈ {20, 30} kW——**负载取 v2 golden 两基线——用户 2026-12-01 确认「负载范围同意 20/30 kW」**）；SystemDef `presets` + `presetConfig()`（defaultConfig 零改）+ store 起手 droop；UI 按轨文本（level / summary / tagline / questions / 故障 / 信号公式 / 调速器与线路部件）；首页徽章「已验收（droop 轨）」+ shell 文案；场景页 governor 编辑器 + 轨 chip + TL 样例（scenario.test 样例数 3 → 4）；engine-tl 1101 断言；run-g2 40/40（96a3b55 干净树）；截图复核无控制台错误 |
 | — | **B2-5 结果** | 教学路径 `path-tl-001`（droop 主线五步；第⑤步 3 事件 line_fault / line_trip / sensor_drift 全部显式 droop、全部 approved_tl；积分轨 F-1 仅旁注）；路径计数 8 → 9（teaching.test / e2e / file-smoke / shell 文案）；FaultLab.html 重打包；run-g2 40/40 |
+| — | **B2-6 发布** | **v1.20.0（CHG-20261201-01）**：run-g2 40/40 ×2、ui-walkthrough 74/74、I-11 三套全等、parity v1/v2 0.0、verify 17 调用全过、build ×2 幂等（`evidence/g8/v1200-release.md`）——**V1200 第二批收口 / V1200 波关闭** |
 | R-B2-04 | B2-0c 并入第二批 | **采用 (A)**（用户 2026-11-30） |
 | R-B2-06 | D-7（实现轮发现，同主题并入——按 Lead 默认处理：Python 校验器按包内信号目录「声明才要求」） | 并入 B2-0c 实施，结果待用户知情 |
+| R-B2-07 | approved_tl 负载域（Q-B2-3(a)「默认初值」的解释——符合性审查 R-C-03） | **负载 ∈ {20, 30} kW（v2 golden 两基线）**——用户 2026-12-01「负载范围同意 20/30 kW」；附注：Q-B2-3(a) 原文「gt.sync.tl.l0」为 golden model_id，判定条件按 SystemDef `tl.transmission.l0`（config.modelId 来源） |
+| — | **B2-6 符合性审查** | 独立子 agent：PASS-WITH-CONDITIONS(3)（BLOCKER 0 / MAJOR 0）；R-C-01/02/03 条件 + R-C-04/05/07/08/10 已修、R-C-06 → ROADMAP C-9；无 BLOCKER ⇒ 不复审（`evidence/g2b/TLV2_IMPL_CONFORMANCE.md`） |
 | R-B2-05 | Q-C1…C4 + Lead 默认处理 | **全部按推荐定案**（用户 2026-11-30「全部采用同意」）：C1(a) 一采样步能量界；C2(a) 记录指标重跑检查；C3(a) config.json `tracks` + 旧包 CSV 列集推断 / 默认 + warning；C4(a) 契约文字随修、纳入 Q-B2-10 一次审查 |
 
 **文件结束**。V1200_WAVE_DESIGN v1（2026-11-28，CHG-20261128-03 批准；§4 第一批收口 2026-11-30；§5 第二批执行设计 v1 2026-11-30——CHG-20261130-02）。

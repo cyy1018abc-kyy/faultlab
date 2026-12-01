@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   FaultLab — Virtual Energy Lab V0.1 (single-file offline build)
-  built: 2026-12-01 18:21:15
+  built: 2026-12-01 18:37:14
   css files inlined: 10, js files inlined: 38
   Source of truth: index.html + src/ + css/. Rebuild with: python tools/build.py
   Data note: analytic / behaviour-level (L0) demo model — not Simulink, not measured field data.
@@ -13,7 +13,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>FaultLab · 虚拟能源实验场</title>
-  <meta name="description" content="FaultLab V1.18.0 — 亲手制造故障、观察系统反应的工程仿真实验乐园。离线可运行的行为级能源系统实验场。">
+  <meta name="description" content="FaultLab V1.20.0 — 亲手制造故障、观察系统反应的工程仿真实验乐园。离线可运行的行为级能源系统实验场。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230b0f14'/%3E%3Cpath d='M13 4 6 14h5l-1 6 8-11h-5l1-5Z' fill='%23c8f45a'/%3E%3C/svg%3E">
   <style>
 /* ===== css/theme.css ===== */
@@ -5422,8 +5422,8 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
 (function () {
   'use strict';
   var FL = window.FL = window.FL || {};
-  FL.APP_VERSION = '1.18.0';
-  FL.APP_RELEASE_DATE = '2026-11-27';
+  FL.APP_VERSION = '1.20.0';
+  FL.APP_RELEASE_DATE = '2026-12-01';
 })();
 
 </script>
@@ -6460,7 +6460,7 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
   /* C-3 TL-001 droop 轨升 approved（V1200 第二批 B2-4；TL001_V2_G2B_SPEC_APPROVED v1.0 Q17 + V1200 Q-B2-3(a)
      FC 式口径，CHG-20261130-02）：governor_model = droop 为条件（integral 轨维持 extension_preview——F-1
      角点保留）；六族 × 两模式，幅值 / 时刻不钉（FC 先例）；时长 / 步长 / SOC 初值钉系统默认；
-     初始负载取 gt_tl_joint_v2 golden 的两个基线（20 kW 出口基线 / 30 kW 零出口基线——Lead 解释登记于
+     初始负载取 gt_tl_joint_v2 golden 的两个基线（20 kW 出口基线 / 30 kW 零出口基线——用户 2026-12-01 确认，登记于
      V1200 §5，引擎↔golden 逐点覆盖面）；无噪声。scope 不入任何哈希（面⑥ additive）。 */
   var APPROVED_TL = {
     systemId: 'TL-001',
@@ -10379,14 +10379,20 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
   TL001.model.governor_droop = {
     level_on: 'L0 线路面 · GT 热力链 L1（联合轨 · 下垂调速器轨）',
     tagline_on: '燃气涡轮机组经两回并联输电线路接入无穷母线：在 20 秒让线路三相短路 0.5 秒或跳开一回线路，看转子加速、功角摆动与再同步。GT+TL 联合功角摇摆演示（下垂调速器轨），非机组/电网动态验证。',
-    summary_on: '本运行为下垂调速器轨（governor_model = droop）：线路接通时燃料指令按 u_tgt = clamp(25 − 7.5·(f_gov − 50), 0, 40) 经一阶滞后 T_g = 0.5 s 跟随（输出功率 5% 调差率）；输电线路按两回 6.4 Ω 并联理解（等值 3.2 Ω 不变），可演示单回跳闸（line_trip）。',
+    summary_on: 'GT-001 燃气涡轮发电机（thermo 热力链 + 转子惯量 K_J = 5 kW·s/Hz + 电池一次调频 + 下垂调速器）经两回并联输电线路（每回 6.4 Ω，等值 X_line = 3.2 Ω）接入 400 V 无穷母线。单转子形联合模型：线路传输功率 P_elec = (V_gen·V_inf/X_line)·sin δ 作为转子出口项，功角 δ 由频率偏差积分驱动。下垂调速器轨（governor_model = droop）：燃料指令按 u_tgt = clamp(25 − 7.5·(f_gov − 50), 0, 40) 经一阶滞后 T_g = 0.5 s 跟随（输出功率 5% 调差率），接通态收敛到唯一平衡点；可演示线路三相短路与单回跳闸（line_trip）。默认负载 20 kW 时机组向电网输出 10 kW（δ₀ = 11.54°）。规格 TL001_V2_G2B_SPEC_APPROVED v1.0（CHG-20261130-01）；行为与数值集总参数演示模型（未经实验/硬件验证）。',
+    /* 按轨替换集（V1200 符合性审查 R-C-02）：droop 轨从静态模型文本中剔除积分轨专属条目，再追加本子对象条目——
+       静态 model 字段本身零改动（model_hash 九字段不变），剔除只发生在派生视图（modelViewFor）。 */
+    excludeAssumptions: ['A-gov-integral', 'A-gt-antiwindup-clamp', 'A-tl-no-damping', 'A-tl-manifold'],
+    excludeLimitationPrefixes: ['无穷母线下转速传感器偏置不会造成频率偏移', '扩展预览：'],
     assumptions: [
       { id: 'A-tl-gov-droop', text: '下垂调速器轨（governor_model = droop）：线路接通时燃料指令 u 跟随 u_tgt = clamp(u_ref − K_D·(f_gov − 50), 0, 40)，经一阶滞后 T_g = 0.5 s（指数精确离散，每子步 α = 1 − exp(−h/T_g)）；K_D = 7.5 kW_eq/Hz 对应输出功率 5% 调差率，u_ref = 25 kW_eq（设计点）。' },
       { id: 'A-tl-droop-steady', text: '接通态稳态：f = 50 Hz、u = clamp(u_ref − K_D·b)，功角收敛到 δ = asin(P_elec/(s·P_max0)) 的平衡点（存在条件 |P_elec| < s·P_max0）；积分轨的零特征值平衡流形在本轨不存在，终点不依赖暂态轨迹。' },
       { id: 'A-tl-two-circuit', text: '输电线路由两回 6.4 Ω 线路并联构成（等值 X_line = 3.2 Ω，数值不变）；单回跳闸为无故障永久跳开，传输功率系数 p_elec_scale = n_remaining / n_total = 1/2。' },
+      { id: 'A-tl-no-damping-droop', text: '不启用阻尼项 D（D = 0）：摇摆阻尼主要由电池一次调频（24 kW/Hz）承载；下垂调速器经燃烧室热惯性（T3 的 2 s 时间常数）滤波后对摇摆模态的贡献很小。' },
       { id: 'A-tl-gov-standalone', text: '线路断开（孤网）时调速器回到积分形态（等时调频）——仅 oracle / golden 对照局使用；引擎无线路开断配置面，droop 轨引擎即无条件下垂。' }
     ],
     limitations: [
+      '下垂调速器轨（scope = approved_tl）：引擎与独立 oracle（gt_tl_joint_v2 golden）的比对、C99 联合内核与 host 壳 parity 均为内部一致性检查；未做模型验证与硬件验证。',
       '下垂参数 K_D / T_g / u_ref 为演示整定值，未经实验/硬件验证；无调速器死区、速率限制与负荷限制环节。',
       '单回跳闸为无故障跳闸：不计短路暂态、重合闸与跳闸后线路的热负荷；跳闸后由剩余一回承载全部出口功率。',
       '转速传感器偏置在下垂轨上造成燃料指令稳态偏移 K_D·b（无积分回拉，也不再持续下降）：偏置越大机组出力越低，缺口由电网经线路补足。'
@@ -10545,7 +10551,7 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
           { from: 'n3', to: 'n4', label: '同步功率' },
           { from: 'n4', to: 'n5', label: '恒等式闭合', dashed: true }
         ],
-        assumptions: ['A-tl-single-rotor', 'A-tl-smib', 'A-tl-fault', 'A-tl-no-damping', 'A-tl-gov-droop', 'A-tl-droop-steady'],
+        assumptions: ['A-tl-single-rotor', 'A-tl-smib', 'A-tl-fault', 'A-tl-no-damping-droop', 'A-tl-gov-droop', 'A-tl-droop-steady'],
         limitations: ['无继电保护与重合闸：故障清除时刻由配置给定。', '持续时间过长时功角可能单调逸出（失步）——模型不自动动作。'],
         alternatives: [{ title: '若负载为 30 kW（零出口基线）', text: '基线 P_elec = 0、δ₀ = 0，短路不改变转子功率平衡——线路故障对机组没有可见影响。' }]
       },
@@ -10600,7 +10606,21 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     return tlIsDroop(cfg) ? TL001.model.governor_droop.level_on : TL001.level;
   };
   TL001.summaryFor = function (cfg) {
-    return tlIsDroop(cfg) ? TL001.summary + TL001.model.governor_droop.summary_on : TL001.summary;
+    return tlIsDroop(cfg) ? TL001.model.governor_droop.summary_on : TL001.summary;   /* 替换（R-C-02） */
+  };
+  /* 模型文本按轨视图（R-C-02）：droop ⇒ 静态 assumptions / limitations 剔除积分轨专属条目 + 追加子对象条目，
+     equations 追加子对象方程；integral / 缺省 ⇒ 静态字段原样（同一引用面，零变化）。不入任何哈希。 */
+  TL001.modelViewFor = function (cfg) {
+    var m = TL001.model;
+    if (!tlIsDroop(cfg)) return { assumptions: m.assumptions, limitations: m.limitations, equations: m.equations };
+    var g = m.governor_droop;
+    return {
+      assumptions: m.assumptions.filter(function (a) { return g.excludeAssumptions.indexOf(a.id) === -1; }).concat(g.assumptions),
+      limitations: m.limitations.filter(function (t) {
+        return !g.excludeLimitationPrefixes.some(function (pfx) { return String(t).indexOf(pfx) === 0; });
+      }).concat(g.limitations),
+      equations: m.equations.concat(g.equations)
+    };
   };
   TL001.taglineFor = function (cfg) {
     return tlIsDroop(cfg) ? TL001.model.governor_droop.tagline_on : TL001.tagline;
@@ -11773,6 +11793,10 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
         push('fault.family', system.id === 'MG-001'
           ? '必须为 none / load_step / shading_link / gust_link / island_event（当前 ' + String(fcfg.family) + '）'
           : '必须为 none / sensor_drift / load_step / actuator_fault（当前 ' + String(fcfg.family) + '）');
+      } else if (system.id === 'TL-001' && fcfg.family === 'line_trip' && fcfg.t_clear_s !== undefined && fcfg.t_clear_s !== null) {
+        /* V1200 符合性审查 R-C-07：line_trip 为永久跳闸、无清除事件（TL001_V2 §2）——t_clear_s 结构化拒收
+           （新族无旧合法输入，拒收为 additive） */
+        push('fault.t_clear_s', 'line_trip（双回线单回跳闸）为永久跳闸，不接受 t_clear_s');
       } else if (system.id === 'TL-001' && fcfg.family === 'line_trip' && config.governor_model !== 'droop') {
         push('fault.family', 'line_trip（双回线单回跳闸）仅下垂调速器轨可用：需要 governor_model = droop（当前 ' +
           String(config.governor_model === undefined ? 'integral（缺省）' : config.governor_model) + '）');
@@ -14656,10 +14680,11 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     var assumptionsAll = (system.model.assumptions || []).map(function (a) { return a.id + '：' + a.text; });
     var limitationsAll = (system.model.limitations || []).slice();
     /* TL droop 轨（TL001_V2 §5①）：适用假设 / 限制追加子对象条目；模板按轨选取（causal 不入 run_hash） */
-    var tlDroop = system.id === 'TL-001' && cfg.governor_model === 'droop' && system.model.governor_droop;
-    if (tlDroop) {
-      assumptionsAll = assumptionsAll.concat(system.model.governor_droop.assumptions.map(function (a) { return a.id + '：' + a.text; }));
-      limitationsAll = limitationsAll.concat(system.model.governor_droop.limitations);
+    /* R-C-02：按轨替换（非追加）——modelViewFor 剔除积分轨专属条目（A-tl-manifold / F-1 局限等）后追加 droop 条目 */
+    if (typeof system.modelViewFor === 'function') {
+      var mv = system.modelViewFor(cfg);
+      assumptionsAll = (mv.assumptions || []).map(function (a) { return a.id + '：' + a.text; });
+      limitationsAll = (mv.limitations || []).slice();
     }
     if (family === 'none') {
       return {
@@ -18455,7 +18480,10 @@ function importScenarioEnvelope(payload) {
       if (typeof sc[k] === 'string') { cfg[k] = sc[k]; return; }      /* 投影字段（inertia_model 等） */
       if (tracks || declared[k] === undefined) return;                /* 新包未写 = 该系统无此键 */
       var rule = TRACK_INFERENCE[k];
-      if (!rule) return;                                              /* 无推断规则 → normalizeConfig 默认轨 */
+      if (!rule) {                                                    /* 无推断规则 → normalizeConfig 默认轨 */
+        warnings.push('旧版证据包未携带模型轨键：' + k + ' 无序列推断规则，按系统默认轨 ' + String(declared[k]) + ' 还原');   /* R-C-05 */
+        return;
+      }
       var inferred = hasNonNull(csvSignals[rule.signal]) ? 'on' : 'off';
       cfg[k] = inferred;
       warnings.push('旧版证据包未携带模型轨键：' + k + ' 按序列列 ' + rule.signal + ' 推断为 ' + inferred);
@@ -21839,6 +21867,9 @@ function importScenarioEnvelope(payload) {
       if (c.systemId === want.systemId && c.modelVersion === want.modelVersion &&
         c.duration_s === want.duration_s && c.dt_s === want.dt_s &&
         c.feedback_mode === want.feedback_mode &&
+        /* V1200 符合性审查 R-C-04：TL 调速器轨须一致（缺省 ≡ integral）——UI 起手改为 droop 后避免复用
+           积分轨基准（对比页 governor-model 检查会判为不可归因） */
+        (c.governor_model || 'integral') === (draft.governor_model || 'integral') &&
         JSON.stringify(c.initial) === JSON.stringify(draft.initial)) {
         state.baselineRun = r;
         return r;
@@ -25721,12 +25752,14 @@ function importScenarioEnvelope(payload) {
     if (!sysDef) { ui.toast('系统数据尚未就绪', 'warn'); return; }
     if (local.activeDrawer) { local.activeDrawer.close(); local.activeDrawer = null; }
     const model = sysDef.model || {};
-    const assumptions = (model.assumptions || []).map((a) => el('li', { class: 'home-assume-item' }, [
+    /* 按轨模型视图（R-C-02——systems.js TL001.modelViewFor；其余系统静态字段） */
+    const mview = (typeof sysDef.modelViewFor === 'function') ? sysDef.modelViewFor(cfgOf(sysDef, state())) : model;
+    const assumptions = (mview.assumptions || []).map((a) => el('li', { class: 'home-assume-item' }, [
       el('span', { class: 'home-assume-id mono' }, a.id),
       el('span', { class: 'home-assume-text' }, a.text)
     ]));
-    const limitations = (model.limitations || []).map((t) => el('li', { class: 'home-limitation-item' }, t));
-    const equations = (model.equations || []).map((eq) => el('div', { class: 'home-eq' }, [
+    const limitations = (mview.limitations || []).map((t) => el('li', { class: 'home-limitation-item' }, t));
+    const equations = (mview.equations || []).map((eq) => el('div', { class: 'home-eq' }, [
       el('div', { class: 'home-eq-head' }, [
         el('span', { class: 'home-eq-id mono' }, eq.id || ''),
         el('span', { class: 'home-eq-note' }, eq.note || '')

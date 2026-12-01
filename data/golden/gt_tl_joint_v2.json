@@ -164472,8 +164472,8 @@
     "tool": "tools/oracle/gt_tl_joint_v2_oracle.py + tools/oracle/oracle_base.py（机制层）",
     "python_version": "3.13.18",
     "command": "python -I tools/oracle/gt_tl_joint_v2_oracle.py --emit",
-    "oracle_source_sha256": "6b18d191c60c405efe9feae50c6c644448374cc7905a541d3bbadeb322a2e4d0",
-    "generated_at": "2026-11-30T16:09:56Z"
+    "oracle_source_sha256": "ae534f27c98e5a602e4be6e0aca6f4252a2ada091b70e3a91fed133d1c383bf9",
+    "generated_at": "2026-12-01T18:34:56Z"
   },
   "approval": {
     "approved_by": "user（2026-11-30 CHG-20261130-01 规格批准——TL001_V2_G2B_SPEC_APPROVED v1.0；第二批执行设计 CHG-20261130-02）",

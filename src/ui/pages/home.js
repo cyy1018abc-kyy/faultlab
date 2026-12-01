@@ -859,12 +859,14 @@
     if (!sysDef) { ui.toast('系统数据尚未就绪', 'warn'); return; }
     if (local.activeDrawer) { local.activeDrawer.close(); local.activeDrawer = null; }
     const model = sysDef.model || {};
-    const assumptions = (model.assumptions || []).map((a) => el('li', { class: 'home-assume-item' }, [
+    /* 按轨模型视图（R-C-02——systems.js TL001.modelViewFor；其余系统静态字段） */
+    const mview = (typeof sysDef.modelViewFor === 'function') ? sysDef.modelViewFor(cfgOf(sysDef, state())) : model;
+    const assumptions = (mview.assumptions || []).map((a) => el('li', { class: 'home-assume-item' }, [
       el('span', { class: 'home-assume-id mono' }, a.id),
       el('span', { class: 'home-assume-text' }, a.text)
     ]));
-    const limitations = (model.limitations || []).map((t) => el('li', { class: 'home-limitation-item' }, t));
-    const equations = (model.equations || []).map((eq) => el('div', { class: 'home-eq' }, [
+    const limitations = (mview.limitations || []).map((t) => el('li', { class: 'home-limitation-item' }, t));
+    const equations = (mview.equations || []).map((eq) => el('div', { class: 'home-eq' }, [
       el('div', { class: 'home-eq-head' }, [
         el('span', { class: 'home-eq-id mono' }, eq.id || ''),
         el('span', { class: 'home-eq-note' }, eq.note || '')

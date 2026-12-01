@@ -25,6 +25,7 @@
 | C-5 | 产品 | ~~TL 新故障族 `line_trip`~~ **已完成（v1.20.0）**（双回线单回跳闸，仅 droop 轨） | — |
 | C-6 | 运营 | ~~GT 热力链参考 agent + 内部场次~~ **已完成**（`tools/arena-ref-agent.mjs` @5de8a72；eval-session-004-internal 92.7407）；第三方 Agent 会话（D-13）仍待 | — |
 | C-7 | 平台 | darwin64 / .dylib | 有构建环境（R-L64-03） |
+| C-9 | 平台 | 证据包导入侧 config_hash 一致性复核（`hash(scenarioView(还原 cfg)) === manifest.config_hash`——捕获 tracks / fault.family / bias 实现字段篡改；V1200 符合性审查 R-C-06） | 无（可随任一波） |
 | C-8 | 产品 | TL 跨轨教学路径 `path-tl-001-governor`（integral vs droop 对照——F-1 角点教学；GT cross-depth 先例；V1200 Q-B2-6(b) 未采纳转候选，Q-B2-11） | v1.20.0 发布后 |
 
 ## 3. v2.0.0 观察名单（V2_CONVERGENCE_PRE_RESEARCH §7——v2.0.0 暂无必要）

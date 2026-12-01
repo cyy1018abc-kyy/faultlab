@@ -142,8 +142,10 @@ SERIES_IDS = [
     "Q_fuel_kW", "P_comp_kW", "P_turb_kW", "eta_cycle_pct",
     "delta_rad", "P_elec_kW", "omega_rad_s",
 ]
-#: GLJ-6 分通道（v2 §4 项 6——R-A2-02）：指令域通道；其余（f / T3 / δ 及派生）为状态通道
-COMMAND_CHANNELS = ("P_gen_cmd_kW", "Q_fuel_kW", "valve_cmd_pct", "valve_meas_pct")
+#: GLJ-6 分通道（v2 §4 项 6——R-A2-02）：指令域通道；其余（f / T3 / δ 及派生）为状态通道。
+#: eta_cycle_pct = P_gen / Q_fuel 为指令域派生量——按 R-A2-02 原表（TLV2_G2B_REVIEW_A.md）归入指令域（符合性
+#: 审查 R-C-01：规格正文括注漏列 eta；归类后状态通道 worst = T3 2.38e-3，余量 ×21 满足「实测 ×≥10」）。
+COMMAND_CHANNELS = ("P_gen_cmd_kW", "Q_fuel_kW", "valve_cmd_pct", "valve_meas_pct", "eta_cycle_pct")
 
 
 def _run(key, role, fb, family, magnitude, unit, fault_id=None, demand0=LOAD0_KW,
@@ -852,7 +854,7 @@ def self_check(results=None):
     corners["line_fault_1.0s"] = {"max_abs_df_Hz": max(abs(v - 50.0) for v in c_lf["series"]["f_true_Hz"]),
                                   "delta_max_rad": max(c_lf["series"]["delta_rad"]),
                                   "closure_rad": _closure_residual(c_lf, None)}
-    ok_lf = corners["line_fault_1.0s"]["max_abs_df_Hz"] <= 1.5 \
+    ok_lf = corners["line_fault_1.0s"]["max_abs_df_Hz"] <= 1.2 \
         and corners["line_fault_1.0s"]["delta_max_rad"] < math.pi \
         and corners["line_fault_1.0s"]["closure_rad"] <= 1e-6
     finite12 = all(math.isfinite(v) for c in (c_sd, c_ls, c_lf) for sid in SERIES_IDS
@@ -860,7 +862,7 @@ def self_check(results=None):
     rec("GLJ-12-parameter-corners", ok_sd and ok_ls and ok_lf and finite12, corners,
         {"sensor_b1.0": "T3_min ≥ 735 K ∧ P_gen > 0",
          "load_step_20kW": "|Δf| ≤ 1 ∧ T3_min ≥ 735 K ∧ P_elec_end = −20 ±1e-6",
-         "line_fault_1.0s": "|Δf| ≤ 1.5（R-5 登记越 1 Hz 域）∧ 不失步（δ_max < π）∧ 终点闭合 ≤ 1e-6"},
+         "line_fault_1.0s": "|Δf| ≤ 1.2（R-5 / R-A2-05 显式域外登记——审查 R-C-10 收紧）∧ 不失步（δ_max < π）∧ 终点闭合 ≤ 1e-6"},
         "参数角点：sensor b = 1.0 Hz / load_step 20 kW / line_fault 1.0 s")
 
     ok = all(c["status"] == "pass" for c in checks)

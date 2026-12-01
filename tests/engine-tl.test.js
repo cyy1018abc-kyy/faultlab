@@ -301,6 +301,21 @@ rejects('TL-001', { fault: { family: 'line_trip', params: {}, t_start_s: 20 } },
 rejects('TL-001', { fault: { family: 'line_trip', params: {}, t_start_s: 20 }, governor_model: 'integral' }, 'fault.family', 'v2：line_trip ∧ 显式 integral 拒收');
 rejects('GT-001', { fault: { family: 'line_trip', params: {}, t_start_s: 20 } }, 'fault.family', 'v2：GT-001 拒绝 line_trip');
 rejects('TL-001', { governor_model: 'pid' }, 'governor_model', 'v2：governor_model 枚举守卫（integral | droop）');
+rejects('TL-001', { fault: { family: 'line_trip', params: {}, t_start_s: 20, t_clear_s: 30 }, governor_model: 'droop' }, 'fault.t_clear_s',
+  'v2（R-C-07）：line_trip 永久跳闸不接受 t_clear_s');
+(() => {
+  /* R-C-02：droop 轨因果卡按轨替换——不混入积分轨专属条目；integral 轨原样 */
+  const hd = FL.registry.createRun({ config: FL.core.createConfig('TL-001', { governor_model: 'droop', fault: { family: 'none' } }), runId: 'RC02-D' });
+  const hi = FL.registry.createRun({ config: FL.core.createConfig('TL-001', { fault: { family: 'none' } }), runId: 'RC02-I' });
+  const jd = JSON.stringify(hd.causal);
+  ok(jd.indexOf('A-tl-manifold') === -1 && jd.indexOf('F-1') === -1 && jd.indexOf('A-gov-integral') === -1,
+    'v2（R-C-02）：droop 健康局因果卡不含积分轨专属条目（A-tl-manifold / A-gov-integral / F-1）');
+  ok(jd.indexOf('A-tl-droop-steady') !== -1, 'v2（R-C-02）：droop 健康局因果卡含 droop 稳态假设');
+  const ji = JSON.stringify(hi.causal);
+  ok(ji.indexOf('A-tl-manifold') !== -1 && ji.indexOf('F-1') !== -1, 'v2（R-C-02）：integral 轨因果卡原样保留积分轨条目');
+  eq(tlDef.summaryFor({ systemId: 'TL-001', governor_model: 'droop' }).indexOf('积分调速器'), -1, 'v2（R-C-02）：droop 摘要为替换（不含积分调速器表述）');
+  eq(tlDef.summaryFor({ systemId: 'TL-001' }), tlDef.summary, 'v2：integral / 缺省摘要 = 静态字段');
+})();
 ok(FL.core.validateConfig(FL.core.createConfig('GT-001', { governor_model: 'droop' })).ok, 'v2：GT-001 带残留 governor_model 不新增拒收（R-B2-01 ②）');
 
 /* R-B2-01 ③ 不盖章 + ④ 探针 */

@@ -399,6 +399,10 @@
         push('fault.family', system.id === 'MG-001'
           ? '必须为 none / load_step / shading_link / gust_link / island_event（当前 ' + String(fcfg.family) + '）'
           : '必须为 none / sensor_drift / load_step / actuator_fault（当前 ' + String(fcfg.family) + '）');
+      } else if (system.id === 'TL-001' && fcfg.family === 'line_trip' && fcfg.t_clear_s !== undefined && fcfg.t_clear_s !== null) {
+        /* V1200 符合性审查 R-C-07：line_trip 为永久跳闸、无清除事件（TL001_V2 §2）——t_clear_s 结构化拒收
+           （新族无旧合法输入，拒收为 additive） */
+        push('fault.t_clear_s', 'line_trip（双回线单回跳闸）为永久跳闸，不接受 t_clear_s');
       } else if (system.id === 'TL-001' && fcfg.family === 'line_trip' && config.governor_model !== 'droop') {
         push('fault.family', 'line_trip（双回线单回跳闸）仅下垂调速器轨可用：需要 governor_model = droop（当前 ' +
           String(config.governor_model === undefined ? 'integral（缺省）' : config.governor_model) + '）');
@@ -3282,10 +3286,11 @@
     var assumptionsAll = (system.model.assumptions || []).map(function (a) { return a.id + '：' + a.text; });
     var limitationsAll = (system.model.limitations || []).slice();
     /* TL droop 轨（TL001_V2 §5①）：适用假设 / 限制追加子对象条目；模板按轨选取（causal 不入 run_hash） */
-    var tlDroop = system.id === 'TL-001' && cfg.governor_model === 'droop' && system.model.governor_droop;
-    if (tlDroop) {
-      assumptionsAll = assumptionsAll.concat(system.model.governor_droop.assumptions.map(function (a) { return a.id + '：' + a.text; }));
-      limitationsAll = limitationsAll.concat(system.model.governor_droop.limitations);
+    /* R-C-02：按轨替换（非追加）——modelViewFor 剔除积分轨专属条目（A-tl-manifold / F-1 局限等）后追加 droop 条目 */
+    if (typeof system.modelViewFor === 'function') {
+      var mv = system.modelViewFor(cfg);
+      assumptionsAll = (mv.assumptions || []).map(function (a) { return a.id + '：' + a.text; });
+      limitationsAll = (mv.limitations || []).slice();
     }
     if (family === 'none') {
       return {

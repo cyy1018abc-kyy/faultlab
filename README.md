@@ -1,4 +1,4 @@
-# FaultLab — Virtual Energy Lab · v1.18.0
+# FaultLab — Virtual Energy Lab · v1.20.0
 
 > 亲手制造故障，观察系统反应。离线可运行的能源系统故障注入与传播解释实验场。
 >
@@ -7,18 +7,19 @@
 > （`model_validation=not_performed`）、未做硬件验证（`hardware_verification=not_performed`）。
 > 所有数字带来源标签；「内部一致性检查通过」不等于模型验证，更不等于与真实设备一致。
 
-> **当前版本 v1.18.0（2026-11-27，G8 关闭；CHG-20261127-06，证据 `FaultLab-evaluation/NEXT/evidence/g8/v1180-release.md`）**
+> **当前版本 v1.20.0（2026-12-01，G8 关闭；CHG-20261201-01，证据 `FaultLab-evaluation/NEXT/evidence/g8/v1200-release.md`）**
 > - **系统**：七个系统——FL-001 电池储能（P0 基准；thermal / capacity 扩展轨）、FC-001 燃料电池
 >   （electrochem 轨 + L1-FMU 镜像轨）、GT-001 燃气轮机（swing / linear / thermo / thermo_comb 四轨 +
 >   L1-FMU 镜像轨）、PV-001 光伏、WT-001 风机、MG-001 微电网（MG-D1 孤岛组合语义，`mg001_v2` golden）、
->   TL-001 输电线路联合系统（GT+TL 单转子形功角摇摆，扩展预览；v1.17.0 起）。
-> - **v1.18.0 变更**：TL-001 联合轨补齐 C99/FMU 链——C99 联合内核 `gt_tl_joint_l1.c` + FMU 包
->   `gt_tl_joint_l1_v1.fmu`（暂仅 linux64）+ parity（与 `gt_tl_joint_v1` golden 逐位一致）+ run-g2 第 40 步
->   （CHG-20261127-05）；I-11 逐位一致性基线以 v1.17.0 重新归档（CHG-20261127-04）。
+>   TL-001 输电线路联合系统（GT+TL 单转子形功角摇摆；**下垂调速器轨已验收 `approved_tl`**，积分调速器轨为扩展预览）。
+> - **v1.20.0 变更**：TL-001 增调速器轨键 `governor_model`（droop = 下垂 + 一阶滞后，界面起手配置）+ 新故障族
+>   `line_trip`（双回线单回跳闸，仅 droop 轨）+ golden `gt_tl_joint_v2`（独立 oracle；FMU 包不重钉，host 壳 parity
+>   与 golden 逐值相同）+ TL 教学路径 `path-tl-001`；证据包导入修复（多系统导出→导入往返，DATA_CONTRACT_SPEC 附录 B）。
+>   全部 additive——既有输入的配置 / 模型 / 运行哈希零变化（CHG-20261130-01/02/03）。
 > - **模型层级**：L0 / L0b 解析行为级 + 部分 L1 集总参数轨（RK4 数值轨）；FMU 轨
 >   `model_provenance=fmu_l1_lumped_unvalidated`。三标签不变：未做模型验证、未做硬件验证。
-> - **门禁面**：17 个 golden（`data/golden/`，各带 `.sha256`）+ 15 个 `verify_golden` 注册行 +
->   `node tools/run-g2.mjs` 40 步 + copy-guard 43 patterns；单文件构建产物 `FaultLab.html` 1819.2 KiB（`python tools/build.py`）。
+> - **门禁面**：golden 与注册行计数见 `NEXT/ROADMAP.md` §1；`node tools/run-g2.mjs`（步数以报告 `tiers` 为准）+ copy-guard；
+>   单文件构建产物 `FaultLab.html`（`python tools/build.py`）。
 > - **平台说明**：FC/GT 三个 FMU 包提供 win64（`.dll`）与 linux64（`.so`）；TL-001 联合包暂仅 linux64
 >   （win64 由 Windows 工具链构建后随后续版本补齐）——Windows 上 run-g2 第 40 步记 SKIP（不计通过）。
 >   macOS（darwin64）未提供二进制——FMU parity 步在该平台记 SKIP。

@@ -3557,14 +3557,20 @@
   TL001.model.governor_droop = {
     level_on: 'L0 线路面 · GT 热力链 L1（联合轨 · 下垂调速器轨）',
     tagline_on: '燃气涡轮机组经两回并联输电线路接入无穷母线：在 20 秒让线路三相短路 0.5 秒或跳开一回线路，看转子加速、功角摆动与再同步。GT+TL 联合功角摇摆演示（下垂调速器轨），非机组/电网动态验证。',
-    summary_on: '本运行为下垂调速器轨（governor_model = droop）：线路接通时燃料指令按 u_tgt = clamp(25 − 7.5·(f_gov − 50), 0, 40) 经一阶滞后 T_g = 0.5 s 跟随（输出功率 5% 调差率）；输电线路按两回 6.4 Ω 并联理解（等值 3.2 Ω 不变），可演示单回跳闸（line_trip）。',
+    summary_on: 'GT-001 燃气涡轮发电机（thermo 热力链 + 转子惯量 K_J = 5 kW·s/Hz + 电池一次调频 + 下垂调速器）经两回并联输电线路（每回 6.4 Ω，等值 X_line = 3.2 Ω）接入 400 V 无穷母线。单转子形联合模型：线路传输功率 P_elec = (V_gen·V_inf/X_line)·sin δ 作为转子出口项，功角 δ 由频率偏差积分驱动。下垂调速器轨（governor_model = droop）：燃料指令按 u_tgt = clamp(25 − 7.5·(f_gov − 50), 0, 40) 经一阶滞后 T_g = 0.5 s 跟随（输出功率 5% 调差率），接通态收敛到唯一平衡点；可演示线路三相短路与单回跳闸（line_trip）。默认负载 20 kW 时机组向电网输出 10 kW（δ₀ = 11.54°）。规格 TL001_V2_G2B_SPEC_APPROVED v1.0（CHG-20261130-01）；行为与数值集总参数演示模型（未经实验/硬件验证）。',
+    /* 按轨替换集（V1200 符合性审查 R-C-02）：droop 轨从静态模型文本中剔除积分轨专属条目，再追加本子对象条目——
+       静态 model 字段本身零改动（model_hash 九字段不变），剔除只发生在派生视图（modelViewFor）。 */
+    excludeAssumptions: ['A-gov-integral', 'A-gt-antiwindup-clamp', 'A-tl-no-damping', 'A-tl-manifold'],
+    excludeLimitationPrefixes: ['无穷母线下转速传感器偏置不会造成频率偏移', '扩展预览：'],
     assumptions: [
       { id: 'A-tl-gov-droop', text: '下垂调速器轨（governor_model = droop）：线路接通时燃料指令 u 跟随 u_tgt = clamp(u_ref − K_D·(f_gov − 50), 0, 40)，经一阶滞后 T_g = 0.5 s（指数精确离散，每子步 α = 1 − exp(−h/T_g)）；K_D = 7.5 kW_eq/Hz 对应输出功率 5% 调差率，u_ref = 25 kW_eq（设计点）。' },
       { id: 'A-tl-droop-steady', text: '接通态稳态：f = 50 Hz、u = clamp(u_ref − K_D·b)，功角收敛到 δ = asin(P_elec/(s·P_max0)) 的平衡点（存在条件 |P_elec| < s·P_max0）；积分轨的零特征值平衡流形在本轨不存在，终点不依赖暂态轨迹。' },
       { id: 'A-tl-two-circuit', text: '输电线路由两回 6.4 Ω 线路并联构成（等值 X_line = 3.2 Ω，数值不变）；单回跳闸为无故障永久跳开，传输功率系数 p_elec_scale = n_remaining / n_total = 1/2。' },
+      { id: 'A-tl-no-damping-droop', text: '不启用阻尼项 D（D = 0）：摇摆阻尼主要由电池一次调频（24 kW/Hz）承载；下垂调速器经燃烧室热惯性（T3 的 2 s 时间常数）滤波后对摇摆模态的贡献很小。' },
       { id: 'A-tl-gov-standalone', text: '线路断开（孤网）时调速器回到积分形态（等时调频）——仅 oracle / golden 对照局使用；引擎无线路开断配置面，droop 轨引擎即无条件下垂。' }
     ],
     limitations: [
+      '下垂调速器轨（scope = approved_tl）：引擎与独立 oracle（gt_tl_joint_v2 golden）的比对、C99 联合内核与 host 壳 parity 均为内部一致性检查；未做模型验证与硬件验证。',
       '下垂参数 K_D / T_g / u_ref 为演示整定值，未经实验/硬件验证；无调速器死区、速率限制与负荷限制环节。',
       '单回跳闸为无故障跳闸：不计短路暂态、重合闸与跳闸后线路的热负荷；跳闸后由剩余一回承载全部出口功率。',
       '转速传感器偏置在下垂轨上造成燃料指令稳态偏移 K_D·b（无积分回拉，也不再持续下降）：偏置越大机组出力越低，缺口由电网经线路补足。'
@@ -3723,7 +3729,7 @@
           { from: 'n3', to: 'n4', label: '同步功率' },
           { from: 'n4', to: 'n5', label: '恒等式闭合', dashed: true }
         ],
-        assumptions: ['A-tl-single-rotor', 'A-tl-smib', 'A-tl-fault', 'A-tl-no-damping', 'A-tl-gov-droop', 'A-tl-droop-steady'],
+        assumptions: ['A-tl-single-rotor', 'A-tl-smib', 'A-tl-fault', 'A-tl-no-damping-droop', 'A-tl-gov-droop', 'A-tl-droop-steady'],
         limitations: ['无继电保护与重合闸：故障清除时刻由配置给定。', '持续时间过长时功角可能单调逸出（失步）——模型不自动动作。'],
         alternatives: [{ title: '若负载为 30 kW（零出口基线）', text: '基线 P_elec = 0、δ₀ = 0，短路不改变转子功率平衡——线路故障对机组没有可见影响。' }]
       },
@@ -3778,7 +3784,21 @@
     return tlIsDroop(cfg) ? TL001.model.governor_droop.level_on : TL001.level;
   };
   TL001.summaryFor = function (cfg) {
-    return tlIsDroop(cfg) ? TL001.summary + TL001.model.governor_droop.summary_on : TL001.summary;
+    return tlIsDroop(cfg) ? TL001.model.governor_droop.summary_on : TL001.summary;   /* 替换（R-C-02） */
+  };
+  /* 模型文本按轨视图（R-C-02）：droop ⇒ 静态 assumptions / limitations 剔除积分轨专属条目 + 追加子对象条目，
+     equations 追加子对象方程；integral / 缺省 ⇒ 静态字段原样（同一引用面，零变化）。不入任何哈希。 */
+  TL001.modelViewFor = function (cfg) {
+    var m = TL001.model;
+    if (!tlIsDroop(cfg)) return { assumptions: m.assumptions, limitations: m.limitations, equations: m.equations };
+    var g = m.governor_droop;
+    return {
+      assumptions: m.assumptions.filter(function (a) { return g.excludeAssumptions.indexOf(a.id) === -1; }).concat(g.assumptions),
+      limitations: m.limitations.filter(function (t) {
+        return !g.excludeLimitationPrefixes.some(function (pfx) { return String(t).indexOf(pfx) === 0; });
+      }).concat(g.limitations),
+      equations: m.equations.concat(g.equations)
+    };
   };
   TL001.taglineFor = function (cfg) {
     return tlIsDroop(cfg) ? TL001.model.governor_droop.tagline_on : TL001.tagline;

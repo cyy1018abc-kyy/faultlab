@@ -2011,3 +2011,9 @@ CHG-YYYYMMDD-NN | 决策 ID | 原决定 → 新决定 | 理由 | 影响文件 | 
   结果：七系统全族往返 68/68；bundle.test 461、schema.test 333 全绿；I-11 legacy 12/12 · gt 46/46 · tl 9/9 全等；七系统默认包第三方校验 exit 0。
   证据：`NEXT/V1200_WAVE_DESIGN.md` §5.6；`NEXT/DATA_CONTRACT_SPEC.md` 附录 B。
   **批准人：用户（2026-11-30）；记录人：Lead Agent（云端会话 claude/stoic-hamilton-bd09x8）。**
+- `CHG-20261201-01`：**v1.20.0 发布（G8 关闭）——C-3/C-4/C-5 + S-3 + 证据包导入修复，V1200 第二批收口**。
+  指令：用户 2026-11-30「连续推进，只在需要做出裁定决策时暂停」→ 2026-12-01「继续之前的任务进度；对剩余工作进行处理」/「负载范围同意 20/30 kW，继续推进」。
+  范围：B2-0…B2-6 全部（V1200 §5）；符合性审查 PASS-WITH-CONDITIONS(3) 条件已处置；R-B2-07（approved_tl 负载 20/30 kW）入裁定表；APP_VERSION 1.20.0。
+  结果：golden 17→18、注册 15→16；run-g2 40/40 ×2；I-11 legacy 12/12 · gt 46/46 · tl 9/9；parity v1/v2 0.0；既有 17 golden 零触碰；MINOR。
+  证据：`NEXT/evidence/g8/v1200-release.md`；`NEXT/evidence/g2b/TLV2_IMPL_CONFORMANCE.md`。
+  **批准人：用户（指令链）；记录人：Lead Agent（云端会话 claude/stoic-hamilton-bd09x8）。**
