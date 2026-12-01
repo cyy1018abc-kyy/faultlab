@@ -1033,9 +1033,11 @@ async function main() {
                ids: cards.map(function (c) { return c.getAttribute('data-path-id'); }),
                heroCount: heroBadges.filter(function (t) { return t.indexOf('预设 ') === 0; })[0] || '' };
     })()`);
-    eq(teachCards.page + '@' + teachCards.count, 'teaching@8',
-      'E-19：教学页路径卡 8 条（7 既有 + path-mg-001 additive 第 8 条，V130 DEC-3）');
-    eq(teachCards.heroCount, '预设 8 路径 × 5 步', 'E-19：hero 计数徽章随路径数据面同步（页面不写死条数）');
+    eq(teachCards.page + '@' + teachCards.count, 'teaching@9',
+      'E-19：教学页路径卡 9 条（7 既有 + path-mg-001 第 8 条 V130 DEC-3 + path-tl-001 第 9 条 V1200 B2-5）');
+    eq(teachCards.heroCount, '预设 9 路径 × 5 步', 'E-19：hero 计数徽章随路径数据面同步（页面不写死条数）');
+    ok(teachCards.ids.indexOf('path-tl-001') !== -1,
+      'E-19：path-tl-001 路径卡在场（V1200 B2-5 / S-3）', JSON.stringify(teachCards.ids));
     ok(teachCards.ids.indexOf('path-mg-001') !== -1,
       'E-19：path-mg-001 路径卡在场（data-path-id）', JSON.stringify(teachCards.ids));
     await cdp.evalExpr(`(function(){

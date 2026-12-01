@@ -303,8 +303,9 @@
   }
 
   /* ================================================================== */
-  /* 预设路径数据（8 条路径 = 4 系统主线 × 5 步 + GT/FL 跨深度扩展 + WT ×2          */
-  /* + MG-001 三段式平衡重整（V130 DEC-3 CHG-20261113-04）；                        */
+  /* 预设路径数据（9 条路径 = 4 系统主线 × 5 步 + GT/FL 跨深度扩展 + WT ×2          */
+  /* + MG-001 三段式平衡重整（V130 DEC-3 CHG-20261113-04）                          */
+  /* + TL-001 droop 主线（V1200 B2-5 / S-3，CHG-20261130-02）；                    */
   /* 事实源：systems.js + docs/FAULT_CATALOG.md + GTL1/FL001/WT001/MG001 G2B APPROVED 规格 */
   /* 文案口径：合成演示定位（L0 行为级演示 / 合成示例数据 synthetic）、解释已知故障 */
   /* 的传播路径、不做检测/定位/诊断声明；禁词零命中（tests/teaching.test.js 自查）。 */
@@ -716,7 +717,58 @@
     ]
   };
 
-  var PATHS = [FL_PATH, FC_PATH, GT_PATH, GT_CROSS_PATH, WT_BIAS_PATH, WT_GUST_PATH, FL_CROSS_PATH, MG_PATH];
+  /* ---- TL-001：输电线路联合系统（S-3 教学路径——V1200 B2-5 / Q-B2-6(a)，CHG-20261130-02；
+        TL001_V2_G2B_SPEC_APPROVED v1.0 droop 轨主线，scope = approved_tl）。
+        第⑤步 3 事件全部显式 governor_model = droop（Q-B2-9 / Q18 显式键）；line_trip 为零参数族
+        （params: {}）。叙事数值 = 默认负载 20 kW（出口基线）droop 轨引擎输出，与 gt_tl_joint_v2 golden
+        joint_line_fault / joint_line_trip 同配置；sensor_drift 两局为 20 kW 基线（approved_tl 负载域）。
+        积分调速器轨（F-1 角点）只作旁注——跨轨对照路径为 ROADMAP C-8 候选。 ---- */
+  var TL_SPEC = {
+    scenario_id: 'path-tl-001-eval',
+    version: 1,
+    label: 'TL-001 教学路径评测：线路三相短路 + 双回线单回跳闸 + 转速偏置（下垂调速器轨，闭环）',
+    system: 'TL-001',
+    events: [
+      { key: 'ev-line-fault', label: '线路三相短路 0.5 s 闭环', family: 'line_fault', params: { magnitude: 0.5 }, t_start_s: 20, feedback_mode: 'closed_loop', governor_model: 'droop' },
+      { key: 'ev-line-trip', label: '双回线单回跳闸 闭环', family: 'line_trip', params: {}, t_start_s: 20, feedback_mode: 'closed_loop', governor_model: 'droop' },
+      { key: 'ev-sensor-cl', label: '转速偏置 闭环', family: 'sensor_drift', params: { magnitude: 0.3 }, t_start_s: 20, feedback_mode: 'closed_loop', governor_model: 'droop' }
+    ]
+  };
+
+  var TL_PATH = {
+    pathId: 'path-tl-001',
+    title: '输电线路：功角摇摆、单回跳闸与下垂调速',
+    system: 'TL-001',
+    goal: '看清机组经线路接入强电网后的三类现象：线路三相短路让转子加速、功角摆到 58.17° 后再同步；双回线跳开一回让同步功率上限减半、功角移到约 23.58° 的新平衡点；转速偏置在下垂调速器下只让燃料指令下移固定量（25 → 22.75），频率被电网钳在 50 Hz。',
+    prerequisites: '建议先完成 path-gt-001 路径（GT-001 热力链、调速器与转速双通道）；认识 TL-001 拓扑：燃气涡轮机组经两回并联输电线路（等值 3.2 Ω）接入 400 V / 50 Hz 无穷母线，默认负载 20 kW 时机组向电网输出 10 kW（δ₀ = 11.54°）。本路径全程使用下垂调速器轨（governor_model = droop，系统页起手配置）。',
+    steps: [
+      stepInject(
+        'TL-001 是 GT+TL 联合功角摇摆演示模型（单转子形集总参数模型 + 合成示例数据 synthetic，非机组/电网动态验证）：转子惯量由燃气涡轮摇摆方程承载，线路传输功率 P_elec = (V_gen·V_inf/X_line)·sin δ 作为转子的出口项，功角 δ 随频率偏差积分。第一步在输电线路注入 0.5 s 的金属性三相短路（t = 20 s，运行前写进配置的已知故障）。请在系统页拓扑里找到两个主角：输电线路（line_fault / line_trip 注入点）与调速器（下垂调速 K_D = 7.5 kW_eq/Hz、一阶滞后 T_g = 0.5 s）。',
+        '系统页 · 拓扑：燃气涡轮 → 同步发电机 → 输电线路 → 无穷母线；部件检查器看输电线路（P_elec、δ）与调速器（下垂律）。'
+      ),
+      stepClosedLoop(
+        '短路窗 [20.0, 20.5) s 内线路传输功率归零（P_elec 10 → 0 kW），发电机出力送不出去，转子功率出现 +10 kW 盈余而加速：频率最高 50.3740 Hz，功角由 11.54° 摆到最大 58.17°。20.5 s 清除后大功角下的同步功率冲到峰值 42.64 kW，把转子拉回；电池一次调频（24 kW/Hz）提供主要阻尼，频率最低 49.3706 Hz，摇摆衰减后回到 δ = 11.54°、P_elec = 10 kW。下垂调速器经燃烧室热惯性滤波，对摇摆的贡献很小，终点燃料指令仍为 25。',
+        '信号页 · 三线同看：P_elec_kW（10 → 0 → 峰值 42.64 → 10 kW）、delta_rad（最大 58.17°）、f_true_Hz（49.3706–50.3740 Hz）；辅看 P_bat_true_kW 的阻尼作用。',
+        { label: '仅监测视角', text: '线路短路是物理故障，与控制模式无关：仅监测 Run 与闭环 Run 曲线重合——没有可隔离的测量通道故障。' }
+      ),
+      stepMonitorCompare(
+        '转速偏置是测量通道故障，这里才用得上仅监测对照。闭环下下垂调速器按偏高 0.3 Hz 的读数把燃料目标下移 7.5 × 0.3 = 2.25，燃料指令经 0.5 s 一阶滞后稳定在 22.75（不再继续下降），机组出力降到 22.003 kW；同步功率把频率钳在 50 Hz（最低 49.9968 Hz），缺口由线路补足——出口由 10 kW 减到 7.003 kW，功角 11.54° → 8.05°。仅监测下调速器使用健康频率，燃料指令保持 25，真实状态不变，只有转速读数偏高 18 rpm。',
+        '对比页 · 转速偏置 闭环 vs 仅监测（同为 droop 轨）：P_gen_cmd_kW（22.75 vs 25）、P_elec_kW（7.003 vs 10 kW）、delta_rad（8.05° vs 11.54°）；n_meas_rpm 两条都偏高 18 rpm。',
+        { label: '积分调速器旁注', text: '若改用积分调速器轨（governor_model = integral，扩展预览），同一偏置让燃料指令一路下降到 1.196，出力降为负值（−5.134 kW）、线路由出口转为进口 20.068 kW——即登记在案的 F-1 角点；两轨调速器形态不同，对比页会提示差异不可归因于故障。' }
+      ),
+      stepCausal(
+        '因果页沿 tl-line-trip 链解释单回跳闸：两回并联线路跳开一回 → 等值电抗 3.2 → 6.4 Ω、同步功率上限 50 → 25 kW → 功角尚未变化时出口功率瞬时减半（10 → 5 kW）→ 转子获得 +5 kW 盈余而加速（频率最高 50.1038 Hz）→ 功角过冲到 25.92° 后收敛到 asin(10/25) ≈ 23.58°，出口功率恢复 10 kW → 恒等式 r_true ≡ 0 维持。判读要点：送出同样的功率需要更大的功角——离 90° 越近，再遇扰动越容易失步。本页只解释运行前注入的已知事件，不做检测、定位或诊断。',
+        '因果页 · tl-line-trip 因果链 n1…n4：跳闸（config）→ 转子盈余（mechanism）→ 功角新平衡点（observation）→ 恒等式（algebraic_identity）。'
+      ),
+      stepEval(
+        '评测入口：本路径预置 3 事件场景（线路三相短路 0.5 s / 双回线单回跳闸 / 转速偏置 0.3 Hz，全部闭环、全部显式 governor_model = droop——line_trip 为零参数族，仅下垂调速器轨可用）。执行后重点核对：短路轨的功角峰值 58.17° 与再同步、跳闸轨的新平衡功角 23.58°、偏置轨的燃料指令稳态 22.75 与线路出口 7.003 kW，并与第②③④步结论逐条对照。',
+        '场景页 · 导入第⑤步场景 JSON → 校验 → 按事件序执行 3 Run；结果行核对 family / 调速器轨 chip（droop）/ 关键指标，「载入查看」回到曲线与因果页。',
+        TL_SPEC
+      )
+    ]
+  };
+
+  var PATHS = [FL_PATH, FC_PATH, GT_PATH, GT_CROSS_PATH, WT_BIAS_PATH, WT_GUST_PATH, FL_CROSS_PATH, MG_PATH, TL_PATH];
 
   /* ================================================================== */
   /* 挂载                                                               */
