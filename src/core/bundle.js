@@ -68,6 +68,50 @@
     return CSV_BOM + lines.join('\n') + '\n';
   }
 
+  /* V1200 B2-0c D-5：initial 系统专有键 ↔ 契约投影字段（scenarioView initial_* 同名映射） */
+  var INITIAL_EXTRA = [['G0_W_m2', 'initial_G0_W_m2'], ['v0_ms', 'initial_v0_ms'], ['p_sched_kW', 'initial_p_sched_kW']];
+  /* 模型轨键（实现配置面）——导出写入 config.json tracks，导入还原 */
+  var TRACK_KEYS = ['inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model',
+    'governor_model'];   /* V1200 B2-2：TL 调速器轨（R-B2-03 证据包往返不丢轨键） */
+  /* 旧包（无 tracks）轨键推断：仅对系统 defaults 声明了该键的系统生效；判据 = 该轨特有序列列
+     （on 轨才有非空值的列）。返回 null = 无法推断（交由系统默认 / normalizeConfig）。 */
+  var TRACK_INFERENCE = {
+    thermal_model: { signal: 'T_bat_K' },
+    capacity_model: { signal: 'E_cap_kWh' },
+    electrochem_model: { signal: 'T_st_K' }
+  };
+  function hasNonNull(arr) {
+    if (!Array.isArray(arr)) return false;
+    for (var i = 0; i < arr.length; i++) if (arr[i] !== null && arr[i] !== undefined) return true;
+    return false;
+  }
+  function restoreInitial(sc) {
+    var src = sc.initial || { load_kW: sc.initial_load_kW, SOC_pct: sc.initial_SOC_pct };
+    var initial = JSON.parse(JSON.stringify(src));
+    INITIAL_EXTRA.forEach(function (pair) {
+      if ((initial[pair[0]] === undefined || initial[pair[0]] === null) && isNum(sc[pair[1]])) initial[pair[0]] = sc[pair[1]];
+    });
+    return initial;
+  }
+  function restoreTracks(sc, cfg, csvSignals, warnings) {
+    var tracks = (sc.tracks && typeof sc.tracks === 'object') ? sc.tracks : null;
+    var sys = FL.systems && FL.systems._raw ? FL.systems._raw.get(cfg.systemId) : null;
+    var declared = (sys && sys.defaults) || {};
+    TRACK_KEYS.forEach(function (k) {
+      if (tracks && typeof tracks[k] === 'string') { cfg[k] = tracks[k]; return; }
+      if (typeof sc[k] === 'string') { cfg[k] = sc[k]; return; }      /* 投影字段（inertia_model 等） */
+      if (tracks || declared[k] === undefined) return;                /* 新包未写 = 该系统无此键 */
+      var rule = TRACK_INFERENCE[k];
+      if (!rule) {                                                    /* 无推断规则 → normalizeConfig 默认轨 */
+        warnings.push('旧版证据包未携带模型轨键：' + k + ' 无序列推断规则，按系统默认轨 ' + String(declared[k]) + ' 还原');   /* R-C-05 */
+        return;
+      }
+      var inferred = hasNonNull(csvSignals[rule.signal]) ? 'on' : 'off';
+      cfg[k] = inferred;
+      warnings.push('旧版证据包未携带模型轨键：' + k + ' 按序列列 ' + rule.signal + ' 推断为 ' + inferred);
+    });
+  }
+
   function bundleConfig(run) {
     /* config.json：契约 §2.1 字段面 + 实现字段（fault/initial/noise，fault 标 truth_only）。
        run_hash 只覆盖契约投影（config_hash），实现字段变更不影响身份。 */
@@ -76,6 +120,17 @@
     sc.systemId = cfg.systemId;
     sc.fault = JSON.parse(JSON.stringify(cfg.fault || null));
     sc.initial = { load_kW: cfg.initial.load_kW, SOC_pct: cfg.initial.SOC_pct };
+    /* V1200 B2-0c D-5（CHG-20261130-03）：initial 系统专有键（G0_W_m2 / v0_ms / p_sched_kW）与模型轨键
+       作为**实现字段**写出（不入 config_hash / run_hash——fault / initial 实现字段先例）；导入据此还原，
+       旧包缺 tracks 时按投影字段 / 序列列集推断（见 restoreTracks）。 */
+    INITIAL_EXTRA.forEach(function (pair) {
+      if (cfg.initial && cfg.initial[pair[0]] !== undefined && cfg.initial[pair[0]] !== null) sc.initial[pair[0]] = cfg.initial[pair[0]];
+    });
+    var tracks = {};
+    TRACK_KEYS.forEach(function (k) {
+      if (cfg[k] !== undefined && cfg[k] !== null) tracks[k] = cfg[k];
+    });
+    if (Object.keys(tracks).length) sc.tracks = tracks;
     sc.noise = cfg.noise ? { enabled: cfg.noise.enabled, seed: cfg.noise.seed, level: cfg.noise.level } : null;
     sc.__exposure_note = 'fault 为 truth_only 载荷；blind 投影严禁包含';
     return sc;
@@ -257,9 +312,27 @@
       t: imported.timeseries.t, series: imported.timeseries.signals,
       integrals: null, runId: imported.runId
     });
-    function tolFor(unit) {
-      if (unit === 'kWh') return 1e-5;        /* §7.2：求积复核放宽（解析 golden 门禁仍为 1e-6） */
-      if (unit === 'pp' || unit === '%') return 5e-4;
+    /* V1200 B2-0c D-4（CHG-20261130-03；契约 §7.2 修订）：记录指标为引擎解析 / 子步积分口径、导入重算为
+       0.1 s 序列梯形口径时（跨口径），kWh 容差加「一采样步能量」界 dt·max|P_src|/3600——梯形对台阶
+       （load_step / line_fault 等事件跳变）的误差上界；P_src 取该指标 source_signal_ids 中的 kW 序列。
+       同口径维持 1e-5。 */
+    function stepEnergyBound(rm) {
+      var ids = Array.isArray(rm.source_signal_ids) ? rm.source_signal_ids : [];
+      var pmax = 0;
+      ids.forEach(function (id) {
+        if (!/_kW$/.test(id)) return;
+        var arr = imported.timeseries.signals[id];
+        if (!Array.isArray(arr)) return;
+        arr.forEach(function (v) { if (isNum(v) && Math.abs(v) > pmax) pmax = Math.abs(v); });
+      });
+      return (isNum(imported.config.dt_s) ? imported.config.dt_s : 0.1) * pmax / 3600;
+    }
+    function tolFor(rm, match) {
+      if (rm.unit === 'kWh') {
+        var crossMethod = rm.method && match.method && rm.method !== match.method;
+        return 1e-5 + (crossMethod ? stepEnergyBound(rm) : 0);  /* §7.2：求积复核放宽（解析 golden 门禁仍为 1e-6） */
+      }
+      if (rm.unit === 'pp' || rm.unit === '%') return 5e-4;
       return 1e-9;
     }
     recordedMetrics.forEach(function (rm) {
@@ -267,17 +340,20 @@
       var match = null;
       for (var i = 0; i < recomputed.length; i++) if (recomputed[i].metric_id === rm.metric_id) { match = recomputed[i]; break; }
       if (!match || match.value === null || match.value === undefined) return;
-      var tol = tolFor(rm.unit);
+      var tol = tolFor(rm, match);
       if (Math.abs(match.value - rm.value) > tol) {
         problems.push(err('CN-E08', 'metrics.' + rm.metric_id,
           '指标复核不一致：' + rm.metric_id + '（记录 ' + rm.value + '，重算 ' + match.value + '）',
           '标记为未验证并保留原运行'));
       }
     });
+    /* V1200 B2-0c D-3（CHG-20261130-03；契约 §7.2 修订）：检查以**记录指标** + 导入序列重跑——能量一致性类
+       检查比对的是引擎积分口径的指标账本，喂入梯形重算指标会把跨口径求积差误判为账本不平；指标本身与序列
+       的一致性已由上方逐项复核（D-4 容差）独立承担。 */
     var recomputedChecks = FL.core.checks.evaluate({
       system: system, systemId: system.id, config: imported.config,
       t: imported.timeseries.t, series: imported.timeseries.signals,
-      metrics: recomputed, events: imported.events, snapshots: imported.snapshots, runId: imported.runId
+      metrics: recordedMetrics, events: imported.events, snapshots: imported.snapshots, runId: imported.runId
     });
     recordedChecks.forEach(function (rc) {
       for (var i = 0; i < recomputedChecks.length; i++) {
@@ -352,14 +428,14 @@
       dt_s: sc.dt_s,
       feedback_mode: sc.feedback_mode,
       fault: sc.fault || { family: 'none', faultId: null, t_start_s: null, params: {} },
-      initial: sc.initial || { load_kW: sc.initial_load_kW, SOC_pct: sc.initial_SOC_pct },
+      initial: restoreInitial(sc),
       noise: sc.noise ? { enabled: true, seed: sc.noise.seed, level: sc.noise.level }
         : { enabled: false, seed: 12345, level: 0 }
     };
-    /* A-1 惯性双轨：新导出包携带 inertia_model；旧包缺省 → normalizeConfig 补系统默认轨 */
-    if (sc.inertia_model !== undefined && sc.inertia_model !== null) {
-      cfg.inertia_model = sc.inertia_model;
-    }
+    /* A-1 惯性双轨：新导出包携带 inertia_model；旧包缺省 → normalizeConfig 补系统默认轨。
+       V1200 B2-0c D-5：统一经 restoreTracks（tracks 实现字段 > 投影字段 > 旧包序列列集推断）。 */
+    var restoreWarnings = [];
+    restoreTracks(sc, cfg, csv.signals, restoreWarnings);
     var ts = { t: csv.t, signals: csv.signals };
     FL.contract.validateTimeSeries(ts, cfg).forEach(function (e) { throw e; });
 
@@ -466,10 +542,13 @@
     if (problems.length) throw problems[0];
 
     /* N-7：schema minor 更高 → 警告 + 忽略未知字段（记录） */
+    var warnings = [];
     if (ver.minor > 0) {
-      run.importWarnings = ['证据包 schema minor 版本较高（' + manifest.schema_version + '），未知字段已忽略'];
+      warnings.push('证据包 schema minor 版本较高（' + manifest.schema_version + '），未知字段已忽略');
     }
-    if (ver.unknown_fields.length) run.importWarnings = ver.unknown_fields;
+    if (ver.unknown_fields.length) warnings = warnings.concat(ver.unknown_fields);
+    warnings = warnings.concat(restoreWarnings);
+    if (warnings.length) run.importWarnings = warnings;
     run.importedFrom = { bundle_schema_version: manifest.bundle_schema_version, at: manifest.created_at };
     if (opts.freeze !== false) FL.registry.deepFreeze(run);
     return run;

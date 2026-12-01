@@ -149,7 +149,12 @@
          ——本函数零新增键先例维持）：capacity_model 刻意不入投影 ⇒ FL capacity on/off 两轨
          config_hash 同值（FL/FC 现状同款已知局限——轨区分由 run_hash/序列内容承载，
          显式登记不静默，见 validateScenarioConfig capacity_model 守卫注）。 */
-      noise: (cfg.noise && cfg.noise.enabled) ? { seed: cfg.noise.seed, level: cfg.noise.level } : null
+      noise: (cfg.noise && cfg.noise.enabled) ? { seed: cfg.noise.seed, level: cfg.noise.level } : null,
+      /* TL 联合轨 v2 调速器轨（TL001_V2_G2B_SPEC_APPROVED v1.0 §5③ R-B2-01 ①，CHG-20261130-01）：
+         **条件投影**——仅 systemId = TL-001 ∧ 值 = droop 时带键（只看值会让他系统残留键改变
+         config_hash）；缺省 / integral / 他系统 ⇒ undefined，canonicalize 省略 ⇒ 既有 config_hash
+         零变化；droop 配置获独立 config_hash（避免 capacity_model「零投影两轨同 config_hash」局限）。 */
+      governor_model: (cfg.systemId === 'TL-001' && cfg.governor_model === 'droop') ? 'droop' : undefined
     };
   }
 
@@ -219,8 +224,16 @@
     } else if (Math.abs(sc.fault_time_s / sc.dt_s - Math.round(sc.fault_time_s / sc.dt_s)) > 1e-9) {
       bad('fault_time_s', '故障时刻必须对齐 dt_s 网格', '检查配置');
     }
+    /* V1200 B2-0c D-1（CHG-20261130-03）：bias_A 投影键承载的是 fault.params.magnitude（各族同键——
+       哈希输入零变化），但「P0 冻结 +10」与「|b| ≤ 20 A」两条都是**传感器偏置**语义；actuator 等族的
+       magnitude（如限幅 55%）不属电流偏置。族来源：sc.fault.family（证据包 config.json 实现字段）或
+       opts.faultFamily（调用方从实现配置传入）；两者皆缺（纯契约投影）⇒ 视为偏置语义（既有行为）。 */
+    var biasFamily = (sc.fault && sc.fault.family) || opts.faultFamily || null;
+    var biasSemantics = !biasFamily || biasFamily === 'sensor_drift';
     if (!isNum(sc.bias_A)) bad('bias_A', 'bias_A 必须是数字', '检查配置');
-    else if (opts.p0frozen && Math.abs(sc.bias_A) > 0 && Math.abs(sc.bias_A - 10) > 1e-12) {
+    else if (!biasSemantics) {
+      /* 非传感器偏置族：幅值域由引擎 validateConfig 按族校验（SystemDef 参数域），此处不重复 */
+    } else if (opts.p0frozen && Math.abs(sc.bias_A) > 0 && Math.abs(sc.bias_A - 10) > 1e-12) {
       bad('bias_A', 'P0 冻结 bias_A=+10（当前 ' + String(sc.bias_A) + '）', '参数编辑属 P1 范围');
     } else if (hasCurrentDomainBiasSignal(sc.model_id) && Math.abs(sc.bias_A) > 20) {
       bad('bias_A', 'bias_A 幅值超出模型物理范围（|b| ≤ 20 A）', '修改参数后重试');
@@ -234,6 +247,11 @@
         sc.inertia_model !== 'swing' && sc.inertia_model !== 'linear' && sc.inertia_model !== 'thermo' &&
         sc.inertia_model !== 'thermo_comb') {
       bad('inertia_model', 'inertia_model 必须为 swing / linear / thermo / thermo_comb', '检查配置');
+    }
+    /* TL 联合轨 v2 调速器轨（TL001_V2 §5③ R-B2-03）：可缺省，出现时必须合法（证据包 / 外部构造视图） */
+    if (sc.governor_model !== undefined && sc.governor_model !== null &&
+        sc.governor_model !== 'integral' && sc.governor_model !== 'droop') {
+      bad('governor_model', 'governor_model 必须为 integral / droop', '检查配置');
     }
     /* FC-001 电化学轨（FC001_ELECTROCHEM_G2B_SPEC_APPROVED v1.0 §2 B-3 定案采 (a)，CHG-20261113-01；
        thermal_model 先例同构——scenarioView 现状即不投影 thermal_model/electrochem_model）：
@@ -377,6 +395,15 @@
     }
     if (!events.length) return problems; /* 健康运行无事件 */
     var tF = cfg.fault_time_s;
+    /* V1200 B2-0c D-2（CHG-20261130-03；契约 §2.5 修订）：快照 t_s = **所属事件**的触发时刻
+       （event_id 对齐 events[].trigger_s）。清除类事件（actuator t_clear / line_clear / 主馈线重连）
+       的快照在其自身时刻；无对应事件或事件缺 trigger_s 时回落故障起点（既有行为）。 */
+    var evT = {};
+    events.forEach(function (ev) {
+      if (ev && typeof ev.event_id === 'string' && typeof ev.trigger_s === 'number' && isFinite(ev.trigger_s)) {
+        evT[ev.event_id] = ev.trigger_s;
+      }
+    });
     var byKey = {};
     snapshots.forEach(function (s) {
       if (!s || typeof s.event_id !== 'string' || (s.phase !== 'pre' && s.phase !== 'post')) {
@@ -386,8 +413,9 @@
       var key = s.event_id + '|' + s.phase;
       if (byKey[key]) bad('snapshots', '主键 (event_id, phase) 重复：' + key, '检查事件编码版本');
       byKey[key] = true;
-      if (Math.abs(s.t_s - tF) > 1e-9) {
-        bad('snapshots.t_s', '快照 t_s 必须恒为事件时刻 ' + tF + '（当前 ' + s.t_s + '）；19.9 等上一采样不得充当 pre', '检查事件编码版本');
+      var tEv = Object.prototype.hasOwnProperty.call(evT, s.event_id) ? evT[s.event_id] : tF;
+      if (Math.abs(s.t_s - tEv) > 1e-9) {
+        bad('snapshots.t_s', '快照 t_s 必须恒为所属事件时刻 ' + tEv + '（当前 ' + s.t_s + '）；19.9 等上一采样不得充当 pre', '检查事件编码版本');
       }
       if (s.phase === 'pre' && s.derivation !== 'left_limit') {
         bad('snapshots.derivation', 'pre 快照 derivation 必须为 left_limit', '检查事件编码版本');

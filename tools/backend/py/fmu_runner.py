@@ -490,6 +490,20 @@ TL_RUNS = [
      "family": "none", "magnitude": 0.0, "demand0_kW": 30.0, "line_open": True},
 ]
 
+#: TL 联合轨 v2 droop 轨 9 Run 白名单（V1200 B2-3；TL001_V2_G2B_SPEC_APPROVED v1.0 §4 项 3/7——
+#: gt_tl_joint_v2_oracle.RUNS 逐字：v1 八局在 droop 轨重出 + joint_line_trip）。内核与包零触碰（§6）：
+#: droop 调速器属 host 壳；line_open 局（joint_gt_standalone）仍用积分（v2 §1.2）。
+TL_RUNS_DROOP = [dict(r) for r in TL_RUNS[:7]] + [
+    {"key": "joint_line_trip", "role": "fault", "feedback_mode": "closed_loop",
+     "family": "line_trip", "magnitude": None, "demand0_kW": 20.0, "line_open": False},
+    dict(TL_RUNS[7]),
+]
+#: v2 §1.3 下垂参数（K_D 7.5 kW_eq/Hz、T_g 0.5 s、u_ref 25 kW_eq）；line_trip p_elec_scale = 1/2（§2）
+TL_K_D = 7.5
+TL_T_G = 0.5
+TL_U_REF = 25.0
+TL_TRIP_SCALE = 0.5
+
 TL_SERIES_IDS = GT_SERIES_IDS + ["delta_rad", "P_elec_kW", "omega_rad_s"]
 #: §1.4 设计点（δ₀ = asin((P_gen0 + P_bat_ref − demand0)/P_max0)——host 计算后写入 delta0_rad）
 TL_P_GEN0 = 25.0
@@ -498,8 +512,8 @@ TL_P_MAX0 = 400.0 * 400.0 / 3.2 / 1000.0
 TL_TWO_PI = 2.0 * math.pi
 
 
-def run_gt_tl_joint_shell(fmu_path, out_path=None):
-    """TL-001 联合轨 8 Run 壳执行：准入 + V312 §13 钉值校验 → ctypes 加载 → host 子步循环
+def run_gt_tl_joint_shell(fmu_path, out_path=None, governor="integral"):
+    """TL-001 联合轨壳执行（governor = integral ⇒ v1 8 Run 逐字；droop ⇒ v2 9 Run——V1200 B2-3）：准入 + V312 §13 钉值校验 → ctypes 加载 → host 子步循环
     ①指令更新 ②内核 doStep ③能量累计 ④提交（oracle simulate_run 逐字镜像）→ 30 列序列 +
     run_hash（零墙钟——确定性）。"""
     import hashlib
@@ -557,19 +571,25 @@ def run_gt_tl_joint_shell(fmu_path, out_path=None):
                            (ctypes.c_double * 1)(d0)) != FMI_OK:
             raise RuntimeError("fmi2SetReal(delta0) 失败")
 
+    if governor not in ("integral", "droop"):
+        raise ValueError("governor 必须为 integral / droop：%r" % (governor,))
+    droop_track = governor == "droop"
+    alpha = 1.0 - math.exp(-GT_DT_INT / TL_T_G)   # v2 §1.2：每 Run 一次（oracle / 引擎同式）
     runs_out = {}
-    for spec in TL_RUNS:
+    for spec in (TL_RUNS_DROOP if droop_track else TL_RUNS):
         lib.fmi2Reset(c)
         family = spec["family"]
         faulted = family != "none"
         monitor = spec["feedback_mode"] == "monitor"
-        magnitude = spec["magnitude"] if faulted else 0.0
+        magnitude = (spec["magnitude"] or 0.0) if faulted else 0.0
         t_start = GT_T_START if faulted else None
         is_sensor = family == "sensor_drift"
         is_load = family == "load_step"
         is_act = family == "actuator_fault"
         is_line = family == "line_fault"
+        is_trip = family == "line_trip"
         line_open = 1.0 if spec["line_open"] else 0.0
+        droop_run = droop_track and not spec["line_open"]   # line_open 局仍积分（v2 §1.2）
         demand0 = spec["demand0_kW"]
         u_cap = 40.0 * magnitude / 100.0 if is_act else None
         t_clear = spec.get("t_clear_s") if (is_act or is_line) else None
@@ -587,6 +607,8 @@ def run_gt_tl_joint_shell(fmu_path, out_path=None):
                         and not (t_clear is not None and time >= t_clear - 1e-9))
 
         def scale_at(time):
+            if is_trip:
+                return TL_TRIP_SCALE if time >= t_start - 1e-9 else 1.0
             if is_line and time >= t_start - 1e-9 and not (time >= t_clear - 1e-9):
                 return 0.0
             return 1.0
@@ -645,7 +667,10 @@ def run_gt_tl_joint_shell(fmu_path, out_path=None):
                 f, _, _ = get_state()
                 # host ①：指令更新（EQ-GTL1-9/10）
                 f_gov = f if (monitor and is_sensor) else f + b
-                u_next = js_clamp(u + 2.0 * (50.0 - f_gov) * GT_DT_INT, 0.0, 40.0)
+                if droop_run:   # v2 §1.2 下垂 + 一阶滞后
+                    u_next = u + alpha * (js_clamp(TL_U_REF - TL_K_D * (f_gov - 50.0), 0.0, 40.0) - u)
+                else:
+                    u_next = js_clamp(u + 2.0 * (50.0 - f_gov) * GT_DT_INT, 0.0, 40.0)
                 u_eff = min(u_next, u_cap) if cap_active(time) else u_next
                 set_inputs(demand, u_eff, scale_at(time), line_open)
                 k1 = get_alg()
@@ -671,6 +696,8 @@ def run_gt_tl_joint_shell(fmu_path, out_path=None):
     cleanup(info)
 
     output = {"fmu_sha256": fmu_sha256, "model_id": info["model_identifier"], "runs": runs_out}
+    if droop_track:
+        output["governor_model"] = "droop"   # integral 输出键面逐字不变（v1 parity 前提）
     if out_path:
         with open(out_path, "w", encoding="utf-8", newline="\n") as f:
             json.dump(output, f, ensure_ascii=False, indent=2)
@@ -910,7 +937,9 @@ def main(argv):
                 os.path.dirname(os.path.abspath(__file__))))),
                 "data", "fmu", "gt_tl_joint_l1_v1.fmu")
         j = argv.index("--out") if "--out" in argv else -1
-        r = run_gt_tl_joint_shell(fmu, argv[j + 1] if j >= 0 else None)
+        g = argv.index("--governor") if "--governor" in argv else -1   # V1200 B2-3：integral（缺省）| droop
+        r = run_gt_tl_joint_shell(fmu, argv[j + 1] if j >= 0 else None,
+                                  argv[g + 1] if g >= 0 and g + 1 < len(argv) else "integral")
         if not r.get("ok"):
             print(json.dumps({"ok": False, "stage": r.get("stage"), "detail": r.get("admission")},
                              ensure_ascii=False, indent=2))

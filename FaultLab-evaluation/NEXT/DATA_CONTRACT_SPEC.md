@@ -181,7 +181,7 @@ TimeSeries {
 | `snapshot_id` | string | `${event_id}-${phase}` |
 | `event_id` | string | |
 | `phase` | enum | `"pre"` / `"post"` |
-| `t_s` | number | **恒为事件时刻 20.0**（不是 19.9） |
+| `t_s` | number | **恒为所属事件（`event_id`）的触发时刻 `trigger_s`**——故障注入事件即 20.0（不是 19.9）；清除类事件（actuator `t_clear` / `line_clear` / 主馈线重连）为其自身时刻（附录 B B-2） |
 | `derivation` | enum | `"left_limit"`（pre）/ `"post_sample"`（post） |
 | `variables` | `{[signal_id]: number}` | 该相位全部信号值（含 `I_bat_true_A`、`I_bat_meas_A`、`bias_A`） |
 | `units` | `{[signal_id]: unit}` | 与 SignalCatalog 一致 |
@@ -398,7 +398,7 @@ project(run, level) -> ProjectedRun
 2. 校验每文件 `sha256` 与字节数 → 不一致则 `import_invalid`（不覆盖现有 Run）。
 3. Schema 校验（config/model/timeseries/events/metrics/checks）。
 4. 反序列化 → 重建 TimeSeries（校验 601/同长/时间单调/有限值）。
-5. **重算** metrics/checks（用导入的 config+model）→ 与 `metrics.json`/`checks.json` 比对（容差同 golden）。
+5. **重算** metrics/checks（用导入的 config+model）→ 与 `metrics.json`/`checks.json` 比对（容差同 golden；跨求积口径与检查复核口径见附录 B B-3/B-4）。
 6. 重算 `run_hash` → 与 `manifest.run_hash` 比对；不一致 → `import_invalid`（带哪个文件/哪个字段的差异）。
 7. 标注 `role:'imported'`、`provenance` 保留；**不覆盖**现有 Run；成功提示"已导入（角色=imported）"。
 8. 失败给出中文可读错误 + 下一步动作（重新导出/检查版本/联系分享者）。
@@ -546,6 +546,7 @@ project(run, level) -> ProjectedRun
 | 日期 | 版本 | 变更 | 批准 |
 |---|---|---|---|
 | 2026-10-27 | v1 | 初始 G0 批准版：对象/哈希/事件/投影/导入/错误码 | 用户指令 2026-10-27T20:35 |
+| 2026-11-30 | v1（附录 B） | 证据包导入修复：快照时刻按所属事件、bias_A 约束按族、导入复核口径、config.json 实现字段（initial 专有键 / tracks）——**字段面 / 哈希输入零变化** | CHG-20261130-03（V1200 §5.6） |
 
 **效力**：本文件自签署起作为 P0 实现的字段事实源；任何字段增删须按 G0-DEC-17 记录 `CHG-*`，
 并同步 `docs/CONTRACT.md` 与 `NEXT/BACKLOG_APPROVED.md` 中受影响任务。
@@ -596,3 +597,23 @@ project(run, level) -> ProjectedRun
 本附录不改变：Run/EventSnapshot/DerivedMetric/EvidenceBundle v1 字段面、Canonicalization v1、
 `run_hash` 输入面、P0 白名单 SA-24。后端 Run 的 golden 对照走 `golden-compare.js` 专用路径，
 不进入应用内 approved 比对（`assertApprovedP0` 对后端 Run 抛 SCOPE-E01——V312 §6 断言 3）。
+
+---
+
+## 附录 B：证据包导入修复（V1200 B2-0c，CHG-20261130-03，2026-11-30）
+
+**性质**：修复多系统扩展后导入路径的既有缺陷（V1200_WAVE_DESIGN §5.6 D-1…D-7）。**不改变**：对象字段面、
+Canonicalization v1、`config_hash` / `model_hash` / `run_hash` 输入面（I-11 legacy 12/12 · gt 46/46 · tl 9/9 全等）。
+
+| # | 条款 | 修订 |
+|---|---|---|
+| B-1 | §2.1 `bias_A`（D-1） | 投影键承载 `fault.params.magnitude`（各族同键，哈希面不变）；「P0 冻结 +10」与「\|b\| ≤ 20 A」两条只对 **sensor_drift** 族生效——族取 config.json `fault.family` 实现字段或调用方传入；两者皆缺按偏置语义（既有行为） |
+| B-2 | §2.5 `t_s`（D-2） | 快照 t_s = 所属事件 `trigger_s`（见 §2.5 表）；无对应事件时回落故障起点 |
+| B-3 | §5.1 步 5 指标复核（D-4） | kWh 指标：同口径容差 1e-5；**跨口径**（记录为引擎解析 / 子步积分、重算为 0.1 s 序列梯形）容差 = 1e-5 + dt·max\|P_src\|/3600（「一采样步能量」界——梯形对事件台阶的误差上界；P_src = 该指标 `source_signal_ids` 中的 kW 序列） |
+| B-4 | §5.1 步 5 检查复核（D-3） | 检查以**记录指标** + 导入序列重跑（能量一致性类检查比对引擎积分口径账本；指标与序列的一致性由 B-3 独立复核） |
+| B-5 | §2.12 config.json（D-5） | 实现字段（不入任何哈希）扩充：`initial` 携带系统专有初值键（`G0_W_m2` / `v0_ms` / `p_sched_kW`）；新增 `tracks`（模型轨键：`inertia_model` / `thermal_model` / `capacity_model` / `electrochem_model`，第二批起 `governor_model`）。导入还原序：`tracks` > 契约投影字段 > **旧包序列列集推断**（thermal ← `T_bat_K` 非空；capacity ← `E_cap_kWh`；electrochem ← `T_st_K`）+ `importWarnings` 登记 |
+| B-6 | §7 第三方校验器 B-08（D-7） | `initial_SOC_pct` 按「声明才要求」：包内 model_manifest 信号目录无 SOC 信号（PV-001 / WT-001）⇒ 不要求（JS schema R-8 同口径） |
+
+**回归**：`tests/bundle.test.js` 全系统往返矩阵（七系统 × 全族 × 两模式 + 轨变体 + t_clear 三例）、旧包推断、
+D-2 / D-4 负例、TL v1 夹具（b2f5dc4 导出）、七系统默认包第三方校验。
+

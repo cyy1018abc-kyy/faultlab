@@ -132,6 +132,15 @@ eq(contract.validateScenarioConfig(scFault).length, 0, 'faulted ScenarioConfig �
 eq(contract.validateScenarioConfig(contract.scenarioView(cfgBase)).length, 0, 'baseline ScenarioConfig 校验通过');
 code(contract.validateScenarioConfig(Object.assign({}, scFault, { fault_time_s: 20.05 })), 'CN-E02', '故障时刻未对齐 dt 网格拒绝');
 code(contract.validateScenarioConfig(Object.assign({}, scFault, { bias_A: 30 })), 'CN-E02', 'bias 超出 |b|≤20 拒绝');
+/* V1200 B2-0c D-1（CHG-20261130-03）：bias_A 两条约束只对传感器偏置族生效（族来源 sc.fault.family / opts.faultFamily） */
+eq(contract.validateScenarioConfig(Object.assign({}, scFault, { bias_A: 55, fault: { family: 'actuator_fault' } })).length, 0,
+  'D-1：actuator_fault 限幅 55%（投影 bias_A=55）不按电流偏置域拒收（证据包 config.json fault 实现字段）');
+eq(contract.validateScenarioConfig(Object.assign({}, scFault, { bias_A: 55 }), { faultFamily: 'actuator_fault' }).length, 0,
+  'D-1：opts.faultFamily = actuator_fault 同判（protocol.js 调用口径）');
+code(contract.validateScenarioConfig(Object.assign({}, scFault, { bias_A: 30, fault: { family: 'sensor_drift' } })), 'CN-E02',
+  'D-1：sensor_drift 族 bias 30 A 仍拒（|b|≤20 A 不放松）');
+code(contract.validateScenarioConfig(Object.assign({}, scFault, { bias_A: 12 }), { p0frozen: true, faultFamily: 'sensor_drift' }), 'CN-E02',
+  'D-1：P0 冻结 +10 对 sensor_drift 仍生效');
 code(contract.validateScenarioConfig(Object.assign({}, scFault, { feedback_mode: 'open_loop' })), 'CN-E02', '未知 feedback_mode 拒绝');
 code(contract.validateScenarioConfig(Object.assign({}, scFault, { duration_s: 60.55 })), 'CN-E02', 'duration 非 dt 整数倍拒绝');
 code(contract.validateScenarioConfig(Object.assign({}, scFault, { schema_version: '2.0.0' })), 'CN-E02', 'schema_version 不符拒绝');

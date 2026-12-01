@@ -49,7 +49,9 @@
      §2.0 / V080_WAVE_DESIGN DEC-2）。electrochem_model 显式 CHG 随 CHG-20261113-01 登记
      （FC001_ELECTROCHEM_G2B_SPEC_APPROVED v1.0 §2/§8 FCECH-G2b-04）。capacity_model 显式
      CHG 随 CHG-20261114-01 登记（FL001_CAPACITY_G2B_SPEC_APPROVED v1.0 §2/§8 FLCAP-G2b-04）。 */
-  var EVENT_KEYS = ['key', 'label', 'family', 'params', 't_start_s', 't_clear_s', 'inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model', 'feedback_mode'];
+  /* governor_model 显式 CHG 随 CHG-20261130-01/02 登记（TL001_V2_G2B_SPEC_APPROVED v1.0 §5③ / Q18——
+     electrochem B-1(a) 显式键条件式先例：仅显式提供时入归一化面与 scenarioHash ⇒ 既有场景哈希零变化）。 */
+  var EVENT_KEYS = ['key', 'label', 'family', 'params', 't_start_s', 't_clear_s', 'inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model', 'governor_model', 'feedback_mode'];
   /* 事件级模型深度轨（B-2 定案，CHG-20261104-12 ③）：枚举三值；缺省解析为系统默认轨
      （defaults.inertia_model，GT-001 = thermo，Q4 定案）；scenarioHash 含解析后的轨。
      跨深度对比场景（A 线教学 payoff）经该键显式钉轨。 */
@@ -66,6 +68,10 @@
      :184-186）禁止缺省轨入哈希形态（热/惯量先例的既有场景哈希变化发生在 v0.x 宽容期、
      属登记预期失效面，八面冻结后不可复制）⇒ 既有 FC 场景 scenarioHash 零变化（Q9 定案）。 */
   var ELECTROCHEM_MODELS = ['off', 'on'];
+  /* 事件级调速器轨（TL001_V2 §5③ / Q18，CHG-20261130-01/02）：枚举 integral | droop；仅显式提供时
+     写入归一化事件与 hashProjection；声明判据 = SystemDef model.governor_droop 子对象存在（该轨不在
+     defaults 盖章——R-B2-01 ③）；line_trip 族要求显式 droop（引擎 validateConfig 同构守卫前移）。 */
+  var GOVERNOR_MODELS = ['integral', 'droop'];
   /* 事件级容量/内阻二阶效应轨（FL001_CAPACITY_G2B_SPEC_APPROVED v1.0 §1.1 裁定点二定案 (a)
      组合键 + §2 显式 CHG，CHG-20261114-01 批准链；ELECTROCHEM_MODELS B-1(a) 先例同构）：
      枚举两值；**仅在场景输入显式提供时**写入归一化事件与 hashProjection（B-1(a) 显式键
@@ -479,6 +485,24 @@
       }
     }
 
+    /* governor_model（TL001_V2 §5③ / Q18）：显式键条件式（electrochem B-1(a) 先例） */
+    var governor = null;
+    var declaresGovernor = !!(system && system.model && system.model.governor_droop);
+    if (ev.governor_model !== undefined) {
+      if (!declaresGovernor) {
+        errors.push({ field: at + '.governor_model', message: '系统 ' + (system ? system.id : '?') + ' 未声明调速器轨（governor_model 仅适用于 TL-001）' });
+      } else if (GOVERNOR_MODELS.indexOf(ev.governor_model) === -1) {
+        errors.push({ field: at + '.governor_model', message: '必须为 integral / droop（收到 ' + String(ev.governor_model) + '）' });
+      } else {
+        governor = ev.governor_model;
+      }
+    }
+    if (ev.family === 'line_trip' && declaresGovernor && governor !== 'droop' && ev.governor_model === undefined) {
+      errors.push({ field: at + '.governor_model', message: 'line_trip（双回线单回跳闸）仅下垂调速器轨可用：事件需显式 governor_model = droop' });
+    } else if (ev.family === 'line_trip' && governor === 'integral') {
+      errors.push({ field: at + '.governor_model', message: 'line_trip（双回线单回跳闸）仅下垂调速器轨可用：需要 governor_model = droop（收到 integral）' });
+    }
+
     /* feedback_mode */
     var mode = null;
     if (ev.feedback_mode === undefined) {
@@ -497,6 +521,7 @@
     if (inertia !== null) out.inertia_model = inertia; /* 解析后的轨（缺省 = 系统默认轨）入归一化面与哈希 */
     if (thermal !== null) out.thermal_model = thermal; /* 解析后的轨（缺省 = 系统默认轨）入归一化面与哈希 */
     if (electrochem !== null) out.electrochem_model = electrochem; /* B-1(a)：仅显式提供时入归一化面与哈希（缺省轨不入——引擎盖章层承载） */
+    if (governor !== null) out.governor_model = governor; /* TL001_V2 Q18：仅显式提供时入归一化面与哈希 */
     if (capacity !== null) out.capacity_model = capacity; /* B-1(a)：仅显式提供时入归一化面与哈希（缺省轨不入——引擎盖章层承载；FLCAP-G2b-04，CHG-20261114-01） */
     return out;
   }
@@ -548,6 +573,7 @@
           thermal_model: e.thermal_model, /* 解析后的热模型轨（未声明系统为 undefined；FL 场景哈希变化 = 预期失效面） */
           capacity_model: e.capacity_model, /* B-1(a)：仅显式提供时有值（缺省 undefined 不入哈希 ⇒ 既有场景哈希零变化） */
           electrochem_model: e.electrochem_model, /* B-1(a)：仅显式提供时有值（缺省 undefined 不入哈希 ⇒ 既有场景哈希零变化） */
+          governor_model: e.governor_model, /* TL001_V2 Q18：仅显式提供时有值（缺省 undefined 不入哈希 ⇒ 既有场景哈希零变化） */
           feedback_mode: e.feedback_mode
         };
       })
@@ -593,6 +619,8 @@
        absent）；引擎 validateConfig 枚举 + 组合守卫 + simulateFL001Capacity 分派承接口
        （(off,on) 组合已被场景层守卫拒绝——双落点之二，引擎侧为第三道防线）。 */
     if (ev.capacity_model) patch.capacity_model = ev.capacity_model;
+    /* 调速器轨透传（TL001_V2 Q18）：仅显式提供时透传；缺省 = integral（引擎不盖章） */
+    if (ev.governor_model) patch.governor_model = ev.governor_model;
     return FL.core.createConfig(systemId, patch);
   }
 
@@ -767,6 +795,18 @@ function importScenarioEnvelope(payload) {
       system: 'GT-001',
       events: [
         { key: 'ev1', label: '燃料阀卡涩', family: 'actuator_fault', params: { magnitude: 50 }, t_start_s: 20, t_clear_s: 35, feedback_mode: 'closed_loop' }
+      ]
+    },
+    /* TL-001 样例（V1200 Q-B2-9(a)，CHG-20261130-02）：场景页新建 TL 事件按 presets 显式写入
+       governor_model = droop（入 scenarioHash——合法新输入；核心缺省语义 integral 不变）；
+       line_trip 仅 droop 轨可用（TL001_V2 §2）。 */
+    'TL-001': {
+      scenario_id: 'sample-tl001-line-trip',
+      version: 1,
+      label: 'TL-001 双回线单回跳闸样例（下垂调速器轨，闭环，@ 20 s）',
+      system: 'TL-001',
+      events: [
+        { key: 'ev1', label: '双回线单回跳闸', family: 'line_trip', params: {}, t_start_s: 20, feedback_mode: 'closed_loop', governor_model: 'droop' }
       ]
     }
   };

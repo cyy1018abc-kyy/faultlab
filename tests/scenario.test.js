@@ -341,9 +341,12 @@ eq(gtMonRes.runs[0].role, 'contrast', 'GT 仅监测样例 role=contrast');
 eq(gtMonRes.runs[0].config.fault.params.magnitude, 0.3, 'GT 0.05 Hz 步长参数透传');
 
 const samples = SC.samples();
-eq(Object.keys(samples).length, 3, 'FL/FC/GT 三系统内置样例齐备');
+/* V1200 B2-4（Q-B2-9(a)，CHG-20261130-02）：内置样例 3 → 4（TL-001 droop 样例 additive 增项） */
+eq(Object.keys(samples).length, 4, 'FL/FC/GT/TL 四系统内置样例齐备（TL 为 V1200 Q-B2-9 增项）');
+eq(samples['TL-001'].events[0].governor_model, 'droop', 'TL 样例事件显式 governor_model = droop（Q-B2-9）');
+eq(samples['TL-001'].events[0].family, 'line_trip', 'TL 样例族 = line_trip（仅 droop 轨可用）');
 eq(samples['GT-001'].events[0].t_clear_s, 35, 'GT 样例含 t_clear_s=35（GT 专属能力）');
-['FL-001', 'FC-001', 'GT-001'].forEach((sid) => {
+['FL-001', 'FC-001', 'GT-001', 'TL-001'].forEach((sid) => {
   const parsed = SC.parseScenario(samples[sid]);
   ok(parsed.ok, '内置样例 ' + sid + ' 解析通过', JSON.stringify(parsed.errors));
   const r = SC.executeScenario(samples[sid], { runIdPrefix: 'SAMPLE-' + sid, createdAt: TS });
@@ -705,6 +708,9 @@ ok(errEnv && errEnv.name === 'ScenarioError' && Array.isArray(errEnv.errors) && 
   const iKeys = src.indexOf('var EVENT_KEYS =');
   ok(iKeys !== -1 && src.slice(iKeys, src.indexOf(';', iKeys)).indexOf("'electrochem_model'") !== -1,
     '源级：scenario.js EVENT_KEYS 白名单含 electrochem_model（FCECH-G2b-04 显式 CHG，CHG-20261113-01）');
+  /* V1200 B2-2（TL001_V2 §5③ / Q18，CHG-20261130-01/02）：governor_model 显式 CHG 增入白名单 */
+  ok(iKeys !== -1 && src.slice(iKeys, src.indexOf(';', iKeys)).indexOf("'governor_model'") !== -1,
+    '源级：scenario.js EVENT_KEYS 白名单含 governor_model（TL001_V2 Q18 显式 CHG，CHG-20261130-01/02）');
   const iEnum = src.indexOf('var ELECTROCHEM_MODELS =');
   ok(iEnum !== -1 && src.slice(iEnum, src.indexOf(';', iEnum)).indexOf("['off', 'on']") !== -1,
     "源级：ELECTROCHEM_MODELS = ['off', 'on']（枚举两值，thermal_model §8 同构）");

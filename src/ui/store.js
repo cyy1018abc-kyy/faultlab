@@ -120,6 +120,9 @@
 
   function systemDraft(systemId) {
     try {
+      /* V1200 Q-B2-1(a)：UI 起手配置经 presetConfig（TL-001 显式 droop——C-3 approved 轨）；
+         无 presets 的系统 presetConfig ≡ defaultConfig（既有六系统起手配置逐字不变） */
+      if (FL.systems && FL.systems.presetConfig) return FL.systems.presetConfig(systemId);
       if (FL.systems && FL.systems.defaultConfig) return FL.systems.defaultConfig(systemId);
       if (FL.core && FL.core.createConfig) return FL.core.createConfig(systemId, {});
     } catch (e) { console.error('[store] default config failed', e); }
@@ -185,6 +188,9 @@
       if (c.systemId === want.systemId && c.modelVersion === want.modelVersion &&
         c.duration_s === want.duration_s && c.dt_s === want.dt_s &&
         c.feedback_mode === want.feedback_mode &&
+        /* V1200 符合性审查 R-C-04：TL 调速器轨须一致（缺省 ≡ integral）——UI 起手改为 droop 后避免复用
+           积分轨基准（对比页 governor-model 检查会判为不可归因） */
+        (c.governor_model || 'integral') === (draft.governor_model || 'integral') &&
         JSON.stringify(c.initial) === JSON.stringify(draft.initial)) {
         state.baselineRun = r;
         return r;

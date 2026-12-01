@@ -837,3 +837,4 @@ breaking 变更 = major 版本 + §3.3 五件套义务；additive 增长 = minor
 | v1.17.0 | 2026-11-27 | ①②③④⑥⑦ + V312 | TL-001 第七系统 + gt_tl_joint_v1 + 步账 37→39 + linux64 重钉（详见 §22） | `evidence/g8/v1170-release.md` |
 | v1.18.0 | 2026-11-27 | ⑦ + V312 | 步账 39→40（TL 联合 parity）+ V312 §13（详见 §23） | `evidence/g8/v1180-release.md` |
 | v1.19.x | 2026-11-28 | V312（文字） | provenance 档位正式化（V312 §14）；面①–⑧零变化 | `NEXT/V1190_WAVE_DESIGN.md` |
+| v1.20.0 | 2026-12-01 | ①②③④⑥⑦ + 契约附录 B + V312（文字） | TL-001 增轨键 `governor_model`（droop 轨 + line_trip 新族）+ gt_tl_joint_v2（golden 17→18、注册 15→16）+ 条件投影 / 场景 EVENT_KEYS +1（显式键条件式）+ scope `approved_tl`（C-3）+ run-g2 第 38/40 步判据扩展（步数 40 不变）+ 证据包导入修复（DATA_CONTRACT_SPEC 附录 B）——**全部 additive：既有输入 config / model / run_hash 零变化**（I-11 legacy 12/12 · gt 46/46 · tl 9/9） | `evidence/g8/v1200-release.md` |

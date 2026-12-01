@@ -29,11 +29,29 @@
     initial_SOC_pct: 60
   };
 
+  /* C-3 TL-001 droop 轨升 approved（V1200 第二批 B2-4；TL001_V2_G2B_SPEC_APPROVED v1.0 Q17 + V1200 Q-B2-3(a)
+     FC 式口径，CHG-20261130-02）：governor_model = droop 为条件（integral 轨维持 extension_preview——F-1
+     角点保留）；六族 × 两模式，幅值 / 时刻不钉（FC 先例）；时长 / 步长 / SOC 初值钉系统默认；
+     初始负载取 gt_tl_joint_v2 golden 的两个基线（20 kW 出口基线 / 30 kW 零出口基线——用户 2026-12-01 确认，登记于
+     V1200 §5，引擎↔golden 逐点覆盖面）；无噪声。scope 不入任何哈希（面⑥ additive）。 */
+  var APPROVED_TL = {
+    systemId: 'TL-001',
+    modelId: 'tl.transmission.l0',
+    modelVersion: '1.0.0',
+    governor_model: 'droop',
+    duration_s: 60,
+    dt_s: 0.1,
+    families: ['none', 'sensor_drift', 'load_step', 'actuator_fault', 'line_fault', 'line_trip'],
+    feedback_modes: ['closed_loop', 'monitor'],
+    initial_load_kW: [20, 30],
+    initial_SOC_pct: 60
+  };
+
   function isNumEq(a, b, tol) {
     return typeof a === 'number' && isFinite(a) && Math.abs(a - b) <= (tol || 1e-9);
   }
 
-  /* classify(config) -> 'approved_p0' | 'approved_fc' | 'extension_preview'
+  /* classify(config) -> 'approved_p0' | 'approved_fc' | 'approved_tl' | 'extension_preview'
      config 为实现配置（systemId/fault/initial/noise...）或已 ScenarioConfig 化对象均可。
      FC-001 approved_fc（V3-04 / CHG-20261030-12）：G2b-lite 闭环 + 升正式；
      SA-24 白名单仍不含 FC-001（不进入 P0 验收路径，验收口径独立成表）。
@@ -49,6 +67,17 @@
       && config.initial && config.initial.load_kW === 30 && config.initial.SOC_pct === 60
       && !(config.noise && (config.noise.enabled === true || (config.noise.seed != null && config.noise.level > 0)))) {
       return 'approved_fc';
+    }
+    if (config.systemId === APPROVED_TL.systemId && config.modelId === APPROVED_TL.modelId
+      && config.modelVersion === APPROVED_TL.modelVersion
+      && config.governor_model === APPROVED_TL.governor_model
+      && config.duration_s === APPROVED_TL.duration_s && config.dt_s === APPROVED_TL.dt_s
+      && config.fault && APPROVED_TL.families.indexOf(config.fault.family) !== -1
+      && APPROVED_TL.feedback_modes.indexOf(config.feedback_mode) !== -1
+      && config.initial && APPROVED_TL.initial_load_kW.indexOf(config.initial.load_kW) !== -1
+      && config.initial.SOC_pct === APPROVED_TL.initial_SOC_pct
+      && !(config.noise && (config.noise.enabled === true || (config.noise.seed != null && config.noise.level > 0)))) {
+      return 'approved_tl';
     }
     var systemId = config.systemId || null;
     var modelId = config.modelId || config.model_id || null;
@@ -112,6 +141,7 @@
 
   FL.scope = {
     APPROVED: APPROVED,
+    APPROVED_TL: APPROVED_TL,
     classify: classify,
     isApprovedP0: isApprovedP0,
     assertApprovedP0: assertApprovedP0

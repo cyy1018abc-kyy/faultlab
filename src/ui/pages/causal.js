@@ -142,9 +142,11 @@
     const fam = run.config.fault.family;
     const id = run.config.fault.faultId;
     const list = (system.faults || []);
-    for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
-    for (let i = 0; i < list.length; i++) if (list[i].family === fam) return list[i];
-    return null;
+    let found = null;
+    for (let i = 0; i < list.length && !found; i++) if (list[i].id === id) found = list[i];
+    for (let i = 0; i < list.length && !found; i++) if (list[i].family === fam) found = list[i];
+    /* TL droop 轨故障文本变体（TL001_V2 §5①——systems.js TL001.faultFor；其余系统无该入口） */
+    return (found && typeof system.faultFor === 'function') ? system.faultFor(found, run.config) : found;
   }
   /* 事件幅值按故障目录的精度显示（GT 的 0.3 Hz 不能被四舍五入成 0） */
   function magnitudeText(ev, fault) {

@@ -1,7 +1,7 @@
 {
   "journey": "ui-walkthrough-67",
   "ok": true,
-  "pass": 67,
+  "pass": 74,
   "fail": 0,
   "failures": [],
   "scope": {
@@ -11,7 +11,8 @@
       "GT-001",
       "PV-001",
       "WT-001",
-      "MG-001"
+      "MG-001",
+      "TL-001"
     ],
     "sections": [
       "A home 六系统卡 7",
@@ -38,25 +39,25 @@
     ]
   },
   "environment": {
-    "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "chrome": "/usr/bin/google-chrome",
     "base": "http://127.0.0.1:4323",
-    "node": "v26.5.1",
+    "node": "v22.23.5",
     "browser": {
-      "product": "Chrome/157.0.8103.52",
-      "revision": "@0985600c06a688b9c669e74afde7dacd5aaed047",
-      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
-      "jsVersion": "15.7.112.23"
+      "product": "Chrome/158.0.8127.36",
+      "revision": "@14d6f648e8cd7ad750a4044200ce94d3321be260",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "jsVersion": "15.8.62.31"
     }
   },
   "code": {
-    "commit_sha": "c508a1a0bad67efd4fe0b81dd49b93a643046717",
-    "branch": "main",
+    "commit_sha": "0430a44620f9e810a1e6572f8d011bd74e7a6b4a",
+    "branch": "claude/stoic-hamilton-bd09x8",
     "worktree_dirty": true
   },
   "execution": {
     "command": "node tools/ui-walkthrough.mjs",
-    "started_at": "2026-11-15T10:59:09.097Z",
-    "generated_at": "2026-11-15T10:59:45.251Z",
-    "duration_ms": 36154
+    "started_at": "2026-12-01T18:41:44.337Z",
+    "generated_at": "2026-12-01T18:42:22.146Z",
+    "duration_ms": 37809
   }
 }

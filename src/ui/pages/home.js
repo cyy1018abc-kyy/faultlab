@@ -186,13 +186,25 @@
      config（且属于该系统时）；非 FL 系统无 levelFor 入口时恒读静态 level 字段。 */
   function cfgOf(sysDef, state0) {
     const run = state0 && state0.activeRun;
-    return (run && sysDef && run.systemId === sysDef.id && run.config) ? run.config : null;
+    if (run && sysDef && run.systemId === sysDef.id && run.config) return run.config;
+    /* V1200 Q-B2-1(a)：无当前运行时取 UI 起手配置（presetConfig——TL-001 显式 droop）；无 presets 的
+       系统 presetConfig ≡ defaultConfig，levelFor/summaryFor 对默认轨返回静态字段 ⇒ 他系统文本零变化 */
+    try {
+      return (sysDef && FL.systems && FL.systems.presetConfig) ? FL.systems.presetConfig(sysDef.id) : null;
+    } catch (e) { return null; }
   }
   function levelTextOf(sysDef, state0) {
     if (sysDef && typeof sysDef.levelFor === 'function') {
       try { return String(sysDef.levelFor(cfgOf(sysDef, state0)) || sysDef.level); } catch (e) { /* 回落静态字段 */ }
     }
     return (sysDef && sysDef.level) || 'L0';
+  }
+  /* 轨感知标语（TL001_V2 §5①：tagline 变体——systems.js TL001.taglineFor；其余系统静态字段） */
+  function taglineTextOf(sysDef, state0) {
+    if (sysDef && typeof sysDef.taglineFor === 'function') {
+      try { return String(sysDef.taglineFor(cfgOf(sysDef, state0)) || sysDef.tagline || ''); } catch (e) { /* 回落静态字段 */ }
+    }
+    return (sysDef && sysDef.tagline) || '';
   }
   function summaryTextOf(sysDef, state0) {
     if (sysDef && typeof sysDef.summaryFor === 'function') {
@@ -356,9 +368,12 @@
       const fault = firstFault(def);
       const isBaseline = s.id === 'FL-001';
       const isApprovedFc = s.id === 'FC-001'; /* V3-04 升正式 */
+      /* C-3（V1200 Q-B2-5(a)，CHG-20261130-02）：TL-001 下垂调速器轨升 approved（scope = approved_tl，
+         以 governor_model = droop 为条件）；integral 轨 Run 的 Run 级 scope 仍为扩展预览 */
+      const isApprovedTl = s.id === 'TL-001';
       const badgeLabel = isBaseline ? '基准实验'
-        : isApprovedFc ? '已验收（1.1.0）' : previewBadgeLabel(s);
-      const badgeTone = isBaseline ? 'acc' : isApprovedFc ? 'warm' : 'neutral';
+        : isApprovedFc ? '已验收（1.1.0）' : isApprovedTl ? '已验收（droop 轨）' : previewBadgeLabel(s);
+      const badgeTone = isBaseline ? 'acc' : (isApprovedFc || isApprovedTl) ? 'warm' : 'neutral';
       /* 卡内 level 文本挂 ref：refresh() 里按 cfg.thermal_model 经 levelFor 派生刷新
          （FL-001 thermal on 运行显示 L1 标签；其余系统恒为静态 level 字段）。 */
       const levelEl = el('span', { class: 'home-sys-level' }, s.level || 'L0');
@@ -373,7 +388,7 @@
           el('span', { class: 'badge', 'data-tone': badgeTone }, badgeLabel)
         ]),
         el('span', { class: 'home-sys-title display' }, s.title),
-        el('span', { class: 'home-sys-tagline' }, s.tagline || ''),
+        el('span', { class: 'home-sys-tagline' }, taglineTextOf(def || s, state()) || s.tagline || ''),
         el('span', { class: 'home-sys-fault' }, [
           el('span', { class: 'eyebrow' }, '默认故障'),
           el('span', { class: 'home-sys-fault-text' }, faultSummary(fault))
@@ -562,7 +577,11 @@
     const model = sysDef.model || {};
 
     /* ---- main column ---- */
-    const questions = (sysDef.questions || []).map((q, i) => el('li', { class: 'home-q' }, [
+    /* 轨感知提问（TL001_V2 §5① questions 变体——systems.js TL001.questionsFor；其余系统静态字段） */
+    const qList = (typeof sysDef.questionsFor === 'function')
+      ? sysDef.questionsFor(cfgOf(sysDef, st))
+      : (sysDef.questions || []);
+    const questions = (qList || []).map((q, i) => el('li', { class: 'home-q' }, [
       el('span', { class: 'home-q-num mono' }, String(i + 1).padStart(2, '0')),
       el('span', { class: 'home-q-text' }, q)
     ]));
@@ -642,7 +661,7 @@
       el('div', { class: 'panel-body home-detail-body' }, [
         el('div', { class: 'home-detail-headline' }, [
           el('h3', { class: 'home-detail-title display' }, sysDef.experimentName || sysDef.title),
-          el('p', { class: 'home-detail-tagline' }, sysDef.tagline || ''),
+          el('p', { class: 'home-detail-tagline' }, taglineTextOf(sysDef, st) || ''),
           el('p', { class: 'home-detail-summary' }, summaryTextOf(sysDef, st) || '')
         ]),
         el('div', { class: 'home-block home-questions' }, [
@@ -840,12 +859,14 @@
     if (!sysDef) { ui.toast('系统数据尚未就绪', 'warn'); return; }
     if (local.activeDrawer) { local.activeDrawer.close(); local.activeDrawer = null; }
     const model = sysDef.model || {};
-    const assumptions = (model.assumptions || []).map((a) => el('li', { class: 'home-assume-item' }, [
+    /* 按轨模型视图（R-C-02——systems.js TL001.modelViewFor；其余系统静态字段） */
+    const mview = (typeof sysDef.modelViewFor === 'function') ? sysDef.modelViewFor(cfgOf(sysDef, state())) : model;
+    const assumptions = (mview.assumptions || []).map((a) => el('li', { class: 'home-assume-item' }, [
       el('span', { class: 'home-assume-id mono' }, a.id),
       el('span', { class: 'home-assume-text' }, a.text)
     ]));
-    const limitations = (model.limitations || []).map((t) => el('li', { class: 'home-limitation-item' }, t));
-    const equations = (model.equations || []).map((eq) => el('div', { class: 'home-eq' }, [
+    const limitations = (mview.limitations || []).map((t) => el('li', { class: 'home-limitation-item' }, t));
+    const equations = (mview.equations || []).map((eq) => el('div', { class: 'home-eq' }, [
       el('div', { class: 'home-eq-head' }, [
         el('span', { class: 'home-eq-id mono' }, eq.id || ''),
         el('span', { class: 'home-eq-note' }, eq.note || '')

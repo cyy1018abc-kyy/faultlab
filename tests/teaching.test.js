@@ -67,9 +67,10 @@ eq(TC.SHELL_PAGE_KEYS.length, 9, '页面键数=9（home/system/signals/causal/co
  * ------------------------------------------------------------------ */
 section('B. 预设路径校验 + 结构 + 导出原语');
 const paths = TC.getTeachingPaths();
-eq(paths.length, 8, 'getTeachingPaths 返回 8 条（4 系统主线 + GT 跨深度 + WT ×2 + FL thermal 跨深度 + MG-001 平衡重整，V130 DEC-3 CHG-20261113-04）');
-eq(new Set(paths.map((p) => p.pathId)).size, 8, 'pathId 唯一');
-['FL-001', 'FC-001', 'GT-001', 'WT-001', 'MG-001'].forEach((sid) => {
+/* 8→9 为 V1200 B2-5（S-3，CHG-20261130-02）——TL-001 droop 主线 path-tl-001（additive 第 9 条） */
+eq(paths.length, 9, 'getTeachingPaths 返回 9 条（4 系统主线 + GT 跨深度 + WT ×2 + FL thermal 跨深度 + MG-001 平衡重整 + TL-001 droop 主线，V1200 B2-5）');
+eq(new Set(paths.map((p) => p.pathId)).size, 9, 'pathId 唯一');
+['FL-001', 'FC-001', 'GT-001', 'WT-001', 'MG-001', 'TL-001'].forEach((sid) => {
   ok(paths.some((p) => p.system === sid), '存在 ' + sid + ' 路径');
 });
 
@@ -128,6 +129,34 @@ const gtxText = JSON.stringify(gtxPath);
 /* 既有 3 路径本体零改动（新增为第 4 条，不扩不改） */
 eq(flPath.pathId, 'path-fl-001', '既有 FL 路径零改动');
 eq(TC.exportTeachingPath('path-gt-001').path.title, '燃气涡轮：转速偏置与双通道冗余', '既有 GT 路径零改动');
+
+/* TL 教学路径（V1200 B2-5 / S-3 / Q-B2-6(a)，CHG-20261130-02）：droop 主线——第⑤步 3 事件全部显式
+   governor_model = droop（Q-B2-9）、全部落在 approved_tl；叙事数值 = 默认 20 kW 基线引擎输出。 */
+(() => {
+  const tlPath = paths.find((p) => p.pathId === 'path-tl-001');
+  ok(!!tlPath, '存在 TL 教学路径 path-tl-001');
+  if (!tlPath) return;
+  eq(tlPath.system, 'TL-001', 'TL 路径绑定 TL-001');
+  const evs = tlPath.steps[4].scenarioSpec.events;
+  eq(JSON.stringify(evs.map((e) => e.family)), JSON.stringify(['line_fault', 'line_trip', 'sensor_drift']), 'TL 第⑤步 3 事件族序列');
+  ok(evs.every((e) => e.governor_model === 'droop'), 'TL 第⑤步事件全部显式 governor_model = droop（Q-B2-9）');
+  eq(JSON.stringify(evs[1].params), '{}', 'TL line_trip 事件零参数（params = {}）');
+  const r = SC.executeScenario(tlPath.steps[4].scenarioSpec, { runIdPrefix: 'TEA-TL', createdAt: TS });
+  eq(r.runs.length, 3, 'TL 第⑤步执行 3 Run');
+  ok(r.runs.every((run) => run.manifest.scope === 'approved_tl'), 'TL 第⑤步 3 Run 全部 scope = approved_tl（C-3）');
+  const D = 180 / Math.PI;
+  const lf = r.runs[0].timeseries.signals;
+  const lt = r.runs[1].timeseries.signals;
+  const sd = r.runs[2].timeseries.signals;
+  const txt = JSON.stringify(tlPath);
+  ok(Math.abs(Math.max.apply(null, lf.delta_rad) * D - 58.17) < 0.005 && txt.indexOf('58.17°') !== -1, 'TL 叙事锚：短路功角峰值 58.17°（引擎同值）');
+  ok(Math.abs(lt.delta_rad[600] * D - 23.58) < 0.005 && txt.indexOf('23.58°') !== -1, 'TL 叙事锚：跳闸新平衡功角 23.58°');
+  ok(Math.abs(Math.max.apply(null, lt.delta_rad) * D - 25.92) < 0.005 && txt.indexOf('25.92°') !== -1, 'TL 叙事锚：跳闸过冲 25.92°');
+  ok(Math.abs(sd.P_gen_cmd_kW[600] - 22.75) < 1e-6 && txt.indexOf('22.75') !== -1, 'TL 叙事锚：偏置燃料指令稳态 22.75');
+  ok(Math.abs(sd.P_elec_kW[600] - 7.003) < 0.0005 && txt.indexOf('7.003 kW') !== -1, 'TL 叙事锚：偏置后线路出口 7.003 kW');
+  ok(Math.abs(Math.min.apply(null, lf.f_true_Hz) - 49.3706) < 0.00005 && txt.indexOf('49.3706') !== -1, 'TL 叙事锚：短路频率最低 49.3706 Hz');
+  ok(txt.indexOf('F-1') !== -1 && txt.indexOf('governor_model = integral') !== -1, 'TL 积分轨 F-1 仅作旁注（跨轨路径为 C-8 候选）');
+})();
 
 /* MG 教学路径（V130 DEC-3 CHG-20261113-04）：三段式并网基线 → 脱离主馈线的功率平衡重整
    → 重连恢复（路径数据面 additive 第 8 条，不扩不改既有 7 条）。
@@ -358,4 +387,4 @@ if (fail) {
   console.log('================================================');
   process.exit(1);
 }
-console.log('教学路径核心（C-3 DEC-5）测试全部通过：8 路径校验（含 GT/FL 跨深度扩展 + WT ×2 + MG-001 平衡重整，V130 DEC-3）/ 负例 8 类 + 守卫 / 禁词 39 模式子串自检 / FL 3 Run 执行冒烟。');
+console.log('教学路径核心（C-3 DEC-5）测试全部通过：9 路径校验（含 GT/FL 跨深度扩展 + WT ×2 + MG-001 平衡重整 V130 DEC-3 + TL-001 droop 主线 V1200 B2-5）/ 负例 8 类 + 守卫 / 禁词 39 模式子串自检 / FL 3 Run 执行冒烟。');

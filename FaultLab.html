@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   FaultLab — Virtual Energy Lab V0.1 (single-file offline build)
-  built: 2026-11-27 17:47:08
+  built: 2026-12-01 18:37:14
   css files inlined: 10, js files inlined: 38
   Source of truth: index.html + src/ + css/. Rebuild with: python tools/build.py
   Data note: analytic / behaviour-level (L0) demo model — not Simulink, not measured field data.
@@ -13,7 +13,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>FaultLab · 虚拟能源实验场</title>
-  <meta name="description" content="FaultLab V1.18.0 — 亲手制造故障、观察系统反应的工程仿真实验乐园。离线可运行的行为级能源系统实验场。">
+  <meta name="description" content="FaultLab V1.20.0 — 亲手制造故障、观察系统反应的工程仿真实验乐园。离线可运行的行为级能源系统实验场。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230b0f14'/%3E%3Cpath d='M13 4 6 14h5l-1 6 8-11h-5l1-5Z' fill='%23c8f45a'/%3E%3C/svg%3E">
   <style>
 /* ===== css/theme.css ===== */
@@ -5422,8 +5422,8 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
 (function () {
   'use strict';
   var FL = window.FL = window.FL || {};
-  FL.APP_VERSION = '1.18.0';
-  FL.APP_RELEASE_DATE = '2026-11-27';
+  FL.APP_VERSION = '1.20.0';
+  FL.APP_RELEASE_DATE = '2026-12-01';
 })();
 
 </script>
@@ -5878,7 +5878,12 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
          ——本函数零新增键先例维持）：capacity_model 刻意不入投影 ⇒ FL capacity on/off 两轨
          config_hash 同值（FL/FC 现状同款已知局限——轨区分由 run_hash/序列内容承载，
          显式登记不静默，见 validateScenarioConfig capacity_model 守卫注）。 */
-      noise: (cfg.noise && cfg.noise.enabled) ? { seed: cfg.noise.seed, level: cfg.noise.level } : null
+      noise: (cfg.noise && cfg.noise.enabled) ? { seed: cfg.noise.seed, level: cfg.noise.level } : null,
+      /* TL 联合轨 v2 调速器轨（TL001_V2_G2B_SPEC_APPROVED v1.0 §5③ R-B2-01 ①，CHG-20261130-01）：
+         **条件投影**——仅 systemId = TL-001 ∧ 值 = droop 时带键（只看值会让他系统残留键改变
+         config_hash）；缺省 / integral / 他系统 ⇒ undefined，canonicalize 省略 ⇒ 既有 config_hash
+         零变化；droop 配置获独立 config_hash（避免 capacity_model「零投影两轨同 config_hash」局限）。 */
+      governor_model: (cfg.systemId === 'TL-001' && cfg.governor_model === 'droop') ? 'droop' : undefined
     };
   }
 
@@ -5948,8 +5953,16 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     } else if (Math.abs(sc.fault_time_s / sc.dt_s - Math.round(sc.fault_time_s / sc.dt_s)) > 1e-9) {
       bad('fault_time_s', '故障时刻必须对齐 dt_s 网格', '检查配置');
     }
+    /* V1200 B2-0c D-1（CHG-20261130-03）：bias_A 投影键承载的是 fault.params.magnitude（各族同键——
+       哈希输入零变化），但「P0 冻结 +10」与「|b| ≤ 20 A」两条都是**传感器偏置**语义；actuator 等族的
+       magnitude（如限幅 55%）不属电流偏置。族来源：sc.fault.family（证据包 config.json 实现字段）或
+       opts.faultFamily（调用方从实现配置传入）；两者皆缺（纯契约投影）⇒ 视为偏置语义（既有行为）。 */
+    var biasFamily = (sc.fault && sc.fault.family) || opts.faultFamily || null;
+    var biasSemantics = !biasFamily || biasFamily === 'sensor_drift';
     if (!isNum(sc.bias_A)) bad('bias_A', 'bias_A 必须是数字', '检查配置');
-    else if (opts.p0frozen && Math.abs(sc.bias_A) > 0 && Math.abs(sc.bias_A - 10) > 1e-12) {
+    else if (!biasSemantics) {
+      /* 非传感器偏置族：幅值域由引擎 validateConfig 按族校验（SystemDef 参数域），此处不重复 */
+    } else if (opts.p0frozen && Math.abs(sc.bias_A) > 0 && Math.abs(sc.bias_A - 10) > 1e-12) {
       bad('bias_A', 'P0 冻结 bias_A=+10（当前 ' + String(sc.bias_A) + '）', '参数编辑属 P1 范围');
     } else if (hasCurrentDomainBiasSignal(sc.model_id) && Math.abs(sc.bias_A) > 20) {
       bad('bias_A', 'bias_A 幅值超出模型物理范围（|b| ≤ 20 A）', '修改参数后重试');
@@ -5963,6 +5976,11 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
         sc.inertia_model !== 'swing' && sc.inertia_model !== 'linear' && sc.inertia_model !== 'thermo' &&
         sc.inertia_model !== 'thermo_comb') {
       bad('inertia_model', 'inertia_model 必须为 swing / linear / thermo / thermo_comb', '检查配置');
+    }
+    /* TL 联合轨 v2 调速器轨（TL001_V2 §5③ R-B2-03）：可缺省，出现时必须合法（证据包 / 外部构造视图） */
+    if (sc.governor_model !== undefined && sc.governor_model !== null &&
+        sc.governor_model !== 'integral' && sc.governor_model !== 'droop') {
+      bad('governor_model', 'governor_model 必须为 integral / droop', '检查配置');
     }
     /* FC-001 电化学轨（FC001_ELECTROCHEM_G2B_SPEC_APPROVED v1.0 §2 B-3 定案采 (a)，CHG-20261113-01；
        thermal_model 先例同构——scenarioView 现状即不投影 thermal_model/electrochem_model）：
@@ -6106,6 +6124,15 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     }
     if (!events.length) return problems; /* 健康运行无事件 */
     var tF = cfg.fault_time_s;
+    /* V1200 B2-0c D-2（CHG-20261130-03；契约 §2.5 修订）：快照 t_s = **所属事件**的触发时刻
+       （event_id 对齐 events[].trigger_s）。清除类事件（actuator t_clear / line_clear / 主馈线重连）
+       的快照在其自身时刻；无对应事件或事件缺 trigger_s 时回落故障起点（既有行为）。 */
+    var evT = {};
+    events.forEach(function (ev) {
+      if (ev && typeof ev.event_id === 'string' && typeof ev.trigger_s === 'number' && isFinite(ev.trigger_s)) {
+        evT[ev.event_id] = ev.trigger_s;
+      }
+    });
     var byKey = {};
     snapshots.forEach(function (s) {
       if (!s || typeof s.event_id !== 'string' || (s.phase !== 'pre' && s.phase !== 'post')) {
@@ -6115,8 +6142,9 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
       var key = s.event_id + '|' + s.phase;
       if (byKey[key]) bad('snapshots', '主键 (event_id, phase) 重复：' + key, '检查事件编码版本');
       byKey[key] = true;
-      if (Math.abs(s.t_s - tF) > 1e-9) {
-        bad('snapshots.t_s', '快照 t_s 必须恒为事件时刻 ' + tF + '（当前 ' + s.t_s + '）；19.9 等上一采样不得充当 pre', '检查事件编码版本');
+      var tEv = Object.prototype.hasOwnProperty.call(evT, s.event_id) ? evT[s.event_id] : tF;
+      if (Math.abs(s.t_s - tEv) > 1e-9) {
+        bad('snapshots.t_s', '快照 t_s 必须恒为所属事件时刻 ' + tEv + '（当前 ' + s.t_s + '）；19.9 等上一采样不得充当 pre', '检查事件编码版本');
       }
       if (s.phase === 'pre' && s.derivation !== 'left_limit') {
         bad('snapshots.derivation', 'pre 快照 derivation 必须为 left_limit', '检查事件编码版本');
@@ -6429,11 +6457,29 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     initial_SOC_pct: 60
   };
 
+  /* C-3 TL-001 droop 轨升 approved（V1200 第二批 B2-4；TL001_V2_G2B_SPEC_APPROVED v1.0 Q17 + V1200 Q-B2-3(a)
+     FC 式口径，CHG-20261130-02）：governor_model = droop 为条件（integral 轨维持 extension_preview——F-1
+     角点保留）；六族 × 两模式，幅值 / 时刻不钉（FC 先例）；时长 / 步长 / SOC 初值钉系统默认；
+     初始负载取 gt_tl_joint_v2 golden 的两个基线（20 kW 出口基线 / 30 kW 零出口基线——用户 2026-12-01 确认，登记于
+     V1200 §5，引擎↔golden 逐点覆盖面）；无噪声。scope 不入任何哈希（面⑥ additive）。 */
+  var APPROVED_TL = {
+    systemId: 'TL-001',
+    modelId: 'tl.transmission.l0',
+    modelVersion: '1.0.0',
+    governor_model: 'droop',
+    duration_s: 60,
+    dt_s: 0.1,
+    families: ['none', 'sensor_drift', 'load_step', 'actuator_fault', 'line_fault', 'line_trip'],
+    feedback_modes: ['closed_loop', 'monitor'],
+    initial_load_kW: [20, 30],
+    initial_SOC_pct: 60
+  };
+
   function isNumEq(a, b, tol) {
     return typeof a === 'number' && isFinite(a) && Math.abs(a - b) <= (tol || 1e-9);
   }
 
-  /* classify(config) -> 'approved_p0' | 'approved_fc' | 'extension_preview'
+  /* classify(config) -> 'approved_p0' | 'approved_fc' | 'approved_tl' | 'extension_preview'
      config 为实现配置（systemId/fault/initial/noise...）或已 ScenarioConfig 化对象均可。
      FC-001 approved_fc（V3-04 / CHG-20261030-12）：G2b-lite 闭环 + 升正式；
      SA-24 白名单仍不含 FC-001（不进入 P0 验收路径，验收口径独立成表）。
@@ -6449,6 +6495,17 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
       && config.initial && config.initial.load_kW === 30 && config.initial.SOC_pct === 60
       && !(config.noise && (config.noise.enabled === true || (config.noise.seed != null && config.noise.level > 0)))) {
       return 'approved_fc';
+    }
+    if (config.systemId === APPROVED_TL.systemId && config.modelId === APPROVED_TL.modelId
+      && config.modelVersion === APPROVED_TL.modelVersion
+      && config.governor_model === APPROVED_TL.governor_model
+      && config.duration_s === APPROVED_TL.duration_s && config.dt_s === APPROVED_TL.dt_s
+      && config.fault && APPROVED_TL.families.indexOf(config.fault.family) !== -1
+      && APPROVED_TL.feedback_modes.indexOf(config.feedback_mode) !== -1
+      && config.initial && APPROVED_TL.initial_load_kW.indexOf(config.initial.load_kW) !== -1
+      && config.initial.SOC_pct === APPROVED_TL.initial_SOC_pct
+      && !(config.noise && (config.noise.enabled === true || (config.noise.seed != null && config.noise.level > 0)))) {
+      return 'approved_tl';
     }
     var systemId = config.systemId || null;
     var modelId = config.modelId || config.model_id || null;
@@ -6512,6 +6569,7 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
 
   FL.scope = {
     APPROVED: APPROVED,
+    APPROVED_TL: APPROVED_TL,
     classify: classify,
     isApprovedP0: isApprovedP0,
     assertApprovedP0: assertApprovedP0
@@ -6730,7 +6788,8 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     }
     if (contract && run.config) {
       const sc = contract.scenarioView(run.config);
-      contract.validateScenarioConfig(sc, { p0frozen: false }).forEach((e) => problems.push(e.message));
+      contract.validateScenarioConfig(sc, { p0frozen: false,
+        faultFamily: run.config.fault && run.config.fault.family }).forEach((e) => problems.push(e.message));
       contract.validateEventSnapshots(run.events || [], run.snapshots || [], sc).forEach((e) => problems.push(e.message));
     }
     return { ok: problems.length === 0, problems };
@@ -10075,7 +10134,7 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
       { id: 'line->grid', from: 'line', to: 'grid', kind: 'power', label: '无穷母线' },
       { id: 'line->generator', from: 'line', to: 'generator', kind: 'signal', label: '同步功率（功角）' }
     ]),
-    faultAnchors: { line_fault: 'line', sensor_drift: 'speed_sensor', load_step: 'load', actuator_fault: 'valve' },
+    faultAnchors: { line_fault: 'line', line_trip: 'line', sensor_drift: 'speed_sensor', load_step: 'load', actuator_fault: 'valve' },
     signalCategories: GT001.signalCategories.map(clone).concat([{ id: 'line', label: '线路/功角' }]),
     signals: TL_SIGNALS,
     faults: [
@@ -10088,6 +10147,19 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
         closedLoopEffect: '转子加速、功角增大，清除后功角回摆并再同步',
         monitorEffect: '线路短路是物理故障，与控制模式无关，两种模式均生效',
         causalTemplateId: 'tl-line-fault'
+      }),
+      /* TL 联合轨 v2 line_trip（TL001_V2_G2B_SPEC_APPROVED v1.0 §2 / Q14 / Q19，CHG-20261130-01）：
+         双回线单回无故障永久跳闸——零参数族（params: []，island_event 先例）；仅 droop 轨可用
+         （engine validateConfig 前置条件）；排在 line_fault 之后（默认族不变）；故障目录不进 model_hash。 */
+      fault({
+        id: 'tl_single_circuit_trip', family: 'line_trip', label: '双回线单回跳闸', shortLabel: '单回跳闸',
+        target: 'line',
+        description: '两回并联线路中的一回在注入时刻无故障永久跳开：线路等值电抗由 3.2 Ω 变为 6.4 Ω，同步功率上限减半（p_elec_scale = 1/2）；出口功率不变而功角增大到新的平衡点。仅下垂调速器轨（governor_model = droop）可用。',
+        params: [],
+        defaultTime_s: 20, timeRange: [2, 55],
+        closedLoopEffect: '功角由 11.5° 摆向约 23.6° 的新平衡点，出口功率恢复 10 kW',
+        monitorEffect: '线路跳闸是物理事件，与控制模式无关，两种模式均生效',
+        causalTemplateId: 'tl-line-trip'
       })
     ].concat(GT001.faults.map(function (f) {
       var c = clone(f);
@@ -10298,6 +10370,295 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     }
   };
 
+  /* ------------------------------------------------------------------ */
+  /* TL 联合轨 v2 droop 调速器轨文本子对象（TL001_V2_G2B_SPEC_APPROVED v1.0 §5①，CHG-20261130-01）： */
+  /* 假设 / 局限 / 方程 / level_on / summary_on + 轨感知文本变体（因果模板 droop 版 + tl-line-trip、    */
+  /* sensor_drift 故障描述、P_gen_cmd 公式、questions）——按 cfg.governor_model 选取；**均不进任何哈希** */
+  /* （modelManifest 只取 model 九字段——GT001.model.combustion 先例）；既有 TL 文本一字不改。          */
+  /* ------------------------------------------------------------------ */
+  TL001.model.governor_droop = {
+    level_on: 'L0 线路面 · GT 热力链 L1（联合轨 · 下垂调速器轨）',
+    tagline_on: '燃气涡轮机组经两回并联输电线路接入无穷母线：在 20 秒让线路三相短路 0.5 秒或跳开一回线路，看转子加速、功角摆动与再同步。GT+TL 联合功角摇摆演示（下垂调速器轨），非机组/电网动态验证。',
+    summary_on: 'GT-001 燃气涡轮发电机（thermo 热力链 + 转子惯量 K_J = 5 kW·s/Hz + 电池一次调频 + 下垂调速器）经两回并联输电线路（每回 6.4 Ω，等值 X_line = 3.2 Ω）接入 400 V 无穷母线。单转子形联合模型：线路传输功率 P_elec = (V_gen·V_inf/X_line)·sin δ 作为转子出口项，功角 δ 由频率偏差积分驱动。下垂调速器轨（governor_model = droop）：燃料指令按 u_tgt = clamp(25 − 7.5·(f_gov − 50), 0, 40) 经一阶滞后 T_g = 0.5 s 跟随（输出功率 5% 调差率），接通态收敛到唯一平衡点；可演示线路三相短路与单回跳闸（line_trip）。默认负载 20 kW 时机组向电网输出 10 kW（δ₀ = 11.54°）。规格 TL001_V2_G2B_SPEC_APPROVED v1.0（CHG-20261130-01）；行为与数值集总参数演示模型（未经实验/硬件验证）。',
+    /* 按轨替换集（V1200 符合性审查 R-C-02）：droop 轨从静态模型文本中剔除积分轨专属条目，再追加本子对象条目——
+       静态 model 字段本身零改动（model_hash 九字段不变），剔除只发生在派生视图（modelViewFor）。 */
+    excludeAssumptions: ['A-gov-integral', 'A-gt-antiwindup-clamp', 'A-tl-no-damping', 'A-tl-manifold'],
+    excludeLimitationPrefixes: ['无穷母线下转速传感器偏置不会造成频率偏移', '扩展预览：'],
+    assumptions: [
+      { id: 'A-tl-gov-droop', text: '下垂调速器轨（governor_model = droop）：线路接通时燃料指令 u 跟随 u_tgt = clamp(u_ref − K_D·(f_gov − 50), 0, 40)，经一阶滞后 T_g = 0.5 s（指数精确离散，每子步 α = 1 − exp(−h/T_g)）；K_D = 7.5 kW_eq/Hz 对应输出功率 5% 调差率，u_ref = 25 kW_eq（设计点）。' },
+      { id: 'A-tl-droop-steady', text: '接通态稳态：f = 50 Hz、u = clamp(u_ref − K_D·b)，功角收敛到 δ = asin(P_elec/(s·P_max0)) 的平衡点（存在条件 |P_elec| < s·P_max0）；积分轨的零特征值平衡流形在本轨不存在，终点不依赖暂态轨迹。' },
+      { id: 'A-tl-two-circuit', text: '输电线路由两回 6.4 Ω 线路并联构成（等值 X_line = 3.2 Ω，数值不变）；单回跳闸为无故障永久跳开，传输功率系数 p_elec_scale = n_remaining / n_total = 1/2。' },
+      { id: 'A-tl-no-damping-droop', text: '不启用阻尼项 D（D = 0）：摇摆阻尼主要由电池一次调频（24 kW/Hz）承载；下垂调速器经燃烧室热惯性（T3 的 2 s 时间常数）滤波后对摇摆模态的贡献很小。' },
+      { id: 'A-tl-gov-standalone', text: '线路断开（孤网）时调速器回到积分形态（等时调频）——仅 oracle / golden 对照局使用；引擎无线路开断配置面，droop 轨引擎即无条件下垂。' }
+    ],
+    limitations: [
+      '下垂调速器轨（scope = approved_tl）：引擎与独立 oracle（gt_tl_joint_v2 golden）的比对、C99 联合内核与 host 壳 parity 均为内部一致性检查；未做模型验证与硬件验证。',
+      '下垂参数 K_D / T_g / u_ref 为演示整定值，未经实验/硬件验证；无调速器死区、速率限制与负荷限制环节。',
+      '单回跳闸为无故障跳闸：不计短路暂态、重合闸与跳闸后线路的热负荷；跳闸后由剩余一回承载全部出口功率。',
+      '转速传感器偏置在下垂轨上造成燃料指令稳态偏移 K_D·b（无积分回拉，也不再持续下降）：偏置越大机组出力越低，缺口由电网经线路补足。'
+    ],
+    equations: [
+      { id: 'TL-EQ-GOV-D', latex_text: 'u_tgt = clamp(u_ref − K_D·(f_gov − 50), 0, 40); u_next = u + α·(u_tgt − u), α = 1 − exp(−h/T_g)', note: '下垂 + 一阶滞后（K_D = 7.5 kW_eq/Hz、T_g = 0.5 s、u_ref = 25 kW_eq、h = 0.01 s；f_gov 取子步起点）' },
+      { id: 'TL-EQ-TRIP', latex_text: 'p_elec_scale = n_remaining / n_total = 1/2（t ≥ t_trip，永久）', note: '双回线单回无故障跳闸（等值电抗 3.2 → 6.4 Ω）' }
+    ],
+    signals: {
+      P_gen_cmd_kW: {
+        definition: '下垂调速器经一阶滞后输出的燃料指令（等效功率指令域 kW_eq，钳位 [0, 40]）。',
+        formula: 'u_tgt = clamp(25 − 7.5·(f_gov − 50), 0, 40), u_next = u + α·(u_tgt − u), α = 1 − exp(−h/0.5)'
+      }
+    },
+    components: {
+      governor: {
+        role: '下垂调速 · K_D = 7.5 kW_eq/Hz · T_g = 0.5 s',
+        description: '按转速传感器通道 f_gov = n_meas/60 计算下垂目标 u_tgt = clamp(25 − 7.5 × (f_gov − 50), 0, 40)，燃料指令经一阶滞后 T_g = 0.5 s 跟随（输出功率 5% 调差率）。'
+      },
+      line: {
+        role: 'X_line = 3.2 Ω（两回 6.4 Ω 并联）· 故障注入点'
+      }
+    },
+    faults: {
+      sensor_drift: {
+        description: '转速测量通道注入等效频率偏置；接入无穷母线后真实频率被同步功率钳在 ≈50 Hz，下垂调速器按偏高读数把燃料指令降低 K_D × 偏置后稳定在新稳态（不再持续下降），缺口由电网经线路补足。',
+        closedLoopEffect: '频率被电网钳在 ≈50 Hz，燃料指令下移 K_D·b 后稳定，线路出口减少或转为进口',
+        monitorEffect: '调速器使用健康频率，真实状态不变，仅转速读数偏移'
+      }
+    },
+    questions: [
+      '线路短路时发电机送不出功率，转子为什么会加速？',
+      '双回线跳开一回后出口功率不变，功角为什么会变大？',
+      '下垂调速器下，转速传感器偏置为什么只让燃料指令下移一个固定量，而不是持续减燃料？'
+    ],
+    causalTemplates: {
+      sensor_drift: {
+        id: 'tl-sensor-drift-droop',
+        headline: 't={t0} s，{faultLabel}：{sign}{mag} Hz 注入转速测量通道——频率被电网钳住，下垂调速器把燃料指令下移到 {u_60}',
+        mechanismSummary: '转速读数偏高 → 下垂调速器按 f_gov 偏高 {mag} Hz 把燃料目标下移 K_D × {mag} → 燃料指令经一阶滞后稳定在 {u_60}（不再持续下降）→ 机组出力降到 {P_gen_60} kW，无穷母线的同步功率把频率钳在 ≈50 Hz，缺口由电网经线路补足（P_elec = {P_elec_60} kW）。',
+        nodes: [
+          {
+            id: 'n1', order: 1, title: '转速传感器偏置注入', short: '转速通道 +{n_rpm} rpm',
+            layer: 'config', componentId: 'speed_sensor', signalIds: ['n_meas_rpm'],
+            detail: '因为 {t0} s 转速传感器注入 {sign}{mag} Hz 等效偏置（{n_rpm} rpm），所以调速器看到的频率 f_gov 比真实频率高 {mag} Hz。',
+            evidence: [{ varId: 'n_meas_rpm', tStartOffset: -0.1, tEndOffset: 0.1, note: '偏置注入时刻转速读数阶跃' }]
+          },
+          {
+            id: 'n2', order: 2, title: '下垂调速器下移燃料目标', short: '燃料指令 25 → {u_60}（稳态）',
+            layer: 'mechanism', componentId: 'governor', signalIds: ['P_gen_cmd_kW'],
+            detail: '因为下垂律 u_tgt = 25 − 7.5 × (f_gov − 50)，f_gov 高出 {mag} Hz 使燃料目标下移 7.5 × {mag}，燃料指令经 T_g = 0.5 s 一阶滞后后稳定在 {u_60}——偏移量固定，不会像积分调速器那样持续下降。',
+            evidence: [{ varId: 'P_gen_cmd_kW', tStartOffset: 0.0, tEndOffset: 10.0, note: '燃料指令一阶下移后持平' }]
+          },
+          {
+            id: 'n3', order: 3, title: '频率被电网钳住', short: 'f_true 最低 {f_min} Hz（≈50 Hz）',
+            layer: 'observation', componentId: 'generator', signalIds: ['f_true_Hz'],
+            detail: '因为同步功率 P_max·cos δ 远强于调速器作用，所以真实频率几乎不偏离 50 Hz（最低 {f_min} Hz）。',
+            evidence: [{ varId: 'f_true_Hz', tStartOffset: 0.0, tEndOffset: 40.0, note: '真实频率始终贴近 50 Hz' }]
+          },
+          {
+            id: 'n4', order: 4, title: '电网经线路补足缺口', short: 'P_elec → {P_elec_60} kW，δ → {delta_60_deg}°',
+            layer: 'observation', componentId: 'line', signalIds: ['P_elec_kW', 'delta_rad', 'P_gen_true_kW'],
+            detail: '因为负载不变而机组出力降到 {P_gen_60} kW，所以功角减小、线路出口减少（60 s 时 P_elec = {P_elec_60} kW，负为从电网进口），功角 {delta_60_deg}°，收敛到唯一平衡点。',
+            evidence: [{ varId: 'P_elec_kW', tStartOffset: 0.0, tEndOffset: 40.0, note: '线路功率下移后稳定' }]
+          }
+        ],
+        edges: [
+          { from: 'n1', to: 'n2', label: '读数偏高' },
+          { from: 'n2', to: 'n3', label: '电网钳频' },
+          { from: 'n2', to: 'n4', label: '缺口由电网输入' }
+        ],
+        assumptions: ['A-tl-gov-droop', 'A-tl-droop-steady', 'A-freq-redundant', 'A-tl-smib'],
+        limitations: ['下垂参数为演示整定值；偏置越大燃料指令稳态偏移越大（K_D·b）。', '演示模型：结论只在上述假设下成立。'],
+        alternatives: [{ title: '若改用积分调速器（governor_model = integral）', text: '积分调速器按偏置读数持续减燃料，燃料指令一路下降（v1 登记的 F-1 角点），终点由暂态轨迹决定。' }]
+      },
+      load_step: {
+        id: 'tl-load-step-droop',
+        headline: 't={t0} s，{faultLabel} +{mag} kW：线路即时补足，频率最低 {f_min} Hz',
+        mechanismSummary: '负载阶跃 → 转子功率出现缺口而短暂减速 → 功角减小、线路出口减少或转为进口 → 频率回到 50 Hz 后下垂调速器的燃料目标回到 u_ref，新增负荷全部由电网经线路承担（P_elec = {P_elec_60} kW）。',
+        nodes: [
+          {
+            id: 'n1', order: 1, title: '负载阶跃', short: 'P_load {P_load_pre} → {P_load_post} kW',
+            layer: 'config', componentId: 'load', signalIds: ['P_load_demand_kW'],
+            detail: '因为 {t0} s 负载需求阶跃 +{mag} kW，所以转子功率 P_rotor 出现 −{mag} kW 缺口。',
+            evidence: [{ varId: 'P_load_demand_kW', tStartOffset: -0.1, tEndOffset: 0.1, note: '负载阶跃' }]
+          },
+          {
+            id: 'n2', order: 2, title: '功角减小、电网补足', short: 'δ → {delta_60_deg}°，P_elec → {P_elec_60} kW',
+            layer: 'mechanism', componentId: 'line', signalIds: ['delta_rad', 'P_elec_kW'],
+            detail: '因为转子短暂减速使 δ 减小，P_elec = P_max·sin δ 随之下降（{P_elec_pre} → {P_elec_60} kW），电网承担新增负荷。',
+            evidence: [{ varId: 'P_elec_kW', tStartOffset: 0.0, tEndOffset: 40.0, note: '线路功率下降以补足负荷' }]
+          },
+          {
+            id: 'n3', order: 3, title: '频率浅跌后恢复', short: 'f 最低 {f_min} Hz',
+            layer: 'observation', componentId: 'generator', signalIds: ['f_true_Hz'],
+            detail: '因为同步功率在功角减小时立即响应，所以频率最低只到 {f_min} Hz，并很快回到 50 Hz。',
+            evidence: [{ varId: 'f_true_Hz', tStartOffset: 0.0, tEndOffset: 10.0, note: '频率跌落浅且短' }]
+          },
+          {
+            id: 'n4', order: 4, title: '下垂调速器回到设定点', short: 'u → {u_60}，P_gen → {P_gen_60} kW',
+            layer: 'observation', componentId: 'governor', signalIds: ['P_gen_cmd_kW', 'P_gen_true_kW'],
+            detail: '因为频率回到 50 Hz 后下垂目标 u_tgt 回到 u_ref，燃料指令终值 {u_60}、出力 {P_gen_60} kW——稳态由下垂律唯一确定，不依赖暂态轨迹。',
+            evidence: [{ varId: 'P_gen_cmd_kW', tStartOffset: 0.0, tEndOffset: 40.0, note: '燃料指令短暂上升后回到设定点' }]
+          }
+        ],
+        edges: [
+          { from: 'n1', to: 'n2', label: '转子减速' },
+          { from: 'n2', to: 'n3', label: '同步功率支撑' },
+          { from: 'n3', to: 'n4', label: '下垂回到设定点' }
+        ],
+        assumptions: ['A-tl-single-rotor', 'A-tl-smib', 'A-tl-gov-droop', 'A-tl-droop-steady'],
+        limitations: ['无穷母线容量无限：真实电网的频率支撑有限。', '演示模型：结论只在上述假设下成立。'],
+        alternatives: [{ title: '若线路开断（孤网运行）', text: '与 GT-001 相同：缺口由转子动能与电池补足，频率跌落更深，调速器积分把出力拉到新负荷。' }]
+      },
+      line_fault: {
+        id: 'tl-line-fault-droop',
+        headline: 't={t0} s，{faultLabel} {mag} s：线路传输功率 {P_elec_pre} → 0 kW，功角最大摆至 {delta_max_deg}°',
+        mechanismSummary: '线路短路 → 发电机出力送不出去（P_elec 归零）→ 转子功率出现 +{P_elec_pre} kW 盈余而加速 → 频率升至 {f_max} Hz、功角增大到 {delta_max_deg}° → {tc} s 清除后同步功率把功角拉回，电池下垂提供阻尼，终点回到 δ = {delta_60_deg}°、P_elec = {P_elec_60} kW 的平衡点。',
+        nodes: [
+          {
+            id: 'n1', order: 1, title: '线路三相短路', short: 'P_elec {P_elec_pre} → {P_elec_post} kW（{t0}–{tc} s）',
+            layer: 'config', componentId: 'line', signalIds: ['P_elec_kW'],
+            detail: '因为 {t0} s 线路发生金属性三相短路（持续 {mag} s，{tc} s 清除），所以故障窗内线路传输功率系数为 0，P_elec 由 {P_elec_pre} kW 降到 0。',
+            evidence: [{ varId: 'P_elec_kW', tStartOffset: -0.1, tEndOffset: 0.1, note: '{t0} s 前 {P_elec_pre} kW，故障窗内 0 kW' }]
+          },
+          {
+            id: 'n2', order: 2, title: '转子功率盈余加速', short: 'P_rotor → +{P_rotor_post} kW，f 升至 {f_max} Hz',
+            layer: 'mechanism', componentId: 'generator', signalIds: ['P_rotor_kW', 'f_true_Hz'],
+            detail: '因为 P_rotor = P_gen + P_bat − P_load − P_elec，出口项消失后转子获得 +{P_rotor_post} kW 盈余，所以转子加速，频率最高 {f_max} Hz；下垂调速器同时按频率升高减燃料，但经燃烧室热惯性滤波后对摇摆贡献很小。',
+            evidence: [{ varId: 'f_true_Hz', tStartOffset: 0.0, tEndOffset: 2.0, note: '故障后频率上升，最高 {f_max} Hz' }]
+          },
+          {
+            id: 'n3', order: 3, title: '功角增大', short: 'δ {delta_pre_deg}° → 最大 {delta_max_deg}°',
+            layer: 'observation', componentId: 'line', signalIds: ['delta_rad'],
+            detail: '因为 dδ/dt = 2π(f − 50)，频率高于 50 Hz 期间功角持续增大，所以 δ 由 {delta_pre_deg}° 摆到最大 {delta_max_deg}°。',
+            evidence: [{ varId: 'delta_rad', tStartOffset: 0.0, tEndOffset: 2.0, note: '功角在故障与清除后短时内达到峰值' }]
+          },
+          {
+            id: 'n4', order: 4, title: '清除后回到平衡点', short: 'P_elec 峰值 {P_elec_max} kW → δ {delta_60_deg}°',
+            layer: 'mechanism', componentId: 'line', signalIds: ['P_elec_kW', 'delta_rad'],
+            detail: '因为清除后线路恢复，大功角下的同步功率（峰值 {P_elec_max} kW）使转子减速回摆；电池下垂提供主要阻尼，摇摆衰减后回到 δ = {delta_60_deg}°、P_elec = {P_elec_60} kW 的平衡点。',
+            evidence: [{ varId: 'P_elec_kW', tStartOffset: 0.0, tEndOffset: 10.0, note: '清除后传输功率先冲高再衰减振荡' }]
+          },
+          {
+            id: 'n5', order: 5, title: '恒等式维持', short: 'r_true ≡ {r_true_max} kW',
+            layer: 'observation', componentId: 'bus', signalIds: ['r_true_kW'],
+            kind: 'algebraic_identity',
+            epistemic: '代数恒等',
+            detail: 'r_true = P_gen + P_bat − P_load − P_elec − P_rotor 最大 {r_true_max} kW——定义恒等式按构造成立（代数一致性，不是物理验证）。',
+            evidence: [{ varId: 'r_true_kW', tStartOffset: 0.0, tEndOffset: 40.0, note: 'r_true 恒为 0（定义恒等式回归）' }]
+          }
+        ],
+        edges: [
+          { from: 'n1', to: 'n2', label: '出口消失' },
+          { from: 'n2', to: 'n3', label: '频率偏差积分' },
+          { from: 'n3', to: 'n4', label: '同步功率' },
+          { from: 'n4', to: 'n5', label: '恒等式闭合', dashed: true }
+        ],
+        assumptions: ['A-tl-single-rotor', 'A-tl-smib', 'A-tl-fault', 'A-tl-no-damping-droop', 'A-tl-gov-droop', 'A-tl-droop-steady'],
+        limitations: ['无继电保护与重合闸：故障清除时刻由配置给定。', '持续时间过长时功角可能单调逸出（失步）——模型不自动动作。'],
+        alternatives: [{ title: '若负载为 30 kW（零出口基线）', text: '基线 P_elec = 0、δ₀ = 0，短路不改变转子功率平衡——线路故障对机组没有可见影响。' }]
+      },
+      line_trip: {
+        id: 'tl-line-trip',
+        headline: 't={t0} s，{faultLabel}：同步功率上限减半，功角由 {delta_pre_deg}° 摆向 {delta_60_deg}°',
+        mechanismSummary: '双回线跳开一回 → 线路等值电抗 3.2 → 6.4 Ω、同步功率上限 50 → 25 kW → 同一功角下出口功率瞬时减半（{P_elec_pre} → {P_elec_post} kW）→ 转子功率盈余而加速、功角增大（最大 {delta_max_deg}°）→ 电池下垂阻尼后收敛到 δ = {delta_60_deg}°，出口功率恢复 {P_elec_60} kW。',
+        nodes: [
+          {
+            id: 'n1', order: 1, title: '单回线跳闸', short: 'P_elec {P_elec_pre} → {P_elec_post} kW（同一功角）',
+            layer: 'config', componentId: 'line', signalIds: ['P_elec_kW'],
+            detail: '因为 {t0} s 两回并联线路中的一回无故障跳开，所以线路等值电抗由 3.2 Ω 变为 6.4 Ω、p_elec_scale = 1/2：功角尚未变化时出口功率由 {P_elec_pre} kW 降到 {P_elec_post} kW。',
+            evidence: [{ varId: 'P_elec_kW', tStartOffset: -0.1, tEndOffset: 0.1, note: '跳闸瞬间传输功率减半' }]
+          },
+          {
+            id: 'n2', order: 2, title: '转子盈余加速', short: 'P_rotor → +{P_rotor_post} kW，f 最高 {f_max} Hz',
+            layer: 'mechanism', componentId: 'generator', signalIds: ['P_rotor_kW', 'f_true_Hz'],
+            detail: '因为发电机出力未变而出口减少，转子获得 +{P_rotor_post} kW 盈余而加速，频率最高 {f_max} Hz。',
+            evidence: [{ varId: 'f_true_Hz', tStartOffset: 0.0, tEndOffset: 3.0, note: '跳闸后频率小幅上升' }]
+          },
+          {
+            id: 'n3', order: 3, title: '功角移到新平衡点', short: 'δ {delta_pre_deg}° → {delta_60_deg}°（最大 {delta_max_deg}°）',
+            layer: 'observation', componentId: 'line', signalIds: ['delta_rad', 'P_elec_kW'],
+            detail: '因为同步功率上限减半，要送出同样 10 kW 需要更大的功角：δ 由 {delta_pre_deg}° 摆到最大 {delta_max_deg}° 后收敛到 asin(10/25) ≈ {delta_60_deg}°，出口功率恢复 {P_elec_60} kW；电池下垂提供主要阻尼。',
+            evidence: [{ varId: 'delta_rad', tStartOffset: 0.0, tEndOffset: 20.0, note: '功角过冲后收敛到新平衡点' }]
+          },
+          {
+            id: 'n4', order: 4, title: '恒等式维持', short: 'r_true ≡ {r_true_max} kW',
+            layer: 'observation', componentId: 'bus', signalIds: ['r_true_kW'],
+            kind: 'algebraic_identity',
+            epistemic: '代数恒等',
+            detail: 'r_true = P_gen + P_bat − P_load − P_elec − P_rotor 最大 {r_true_max} kW——定义恒等式按构造成立（代数一致性，不是物理验证）。',
+            evidence: [{ varId: 'r_true_kW', tStartOffset: 0.0, tEndOffset: 40.0, note: 'r_true 恒为 0（定义恒等式回归）' }]
+          }
+        ],
+        edges: [
+          { from: 'n1', to: 'n2', label: '出口减半' },
+          { from: 'n2', to: 'n3', label: '频率偏差积分' },
+          { from: 'n3', to: 'n4', label: '恒等式闭合', dashed: true }
+        ],
+        assumptions: ['A-tl-single-rotor', 'A-tl-smib', 'A-tl-two-circuit', 'A-tl-gov-droop', 'A-tl-droop-steady'],
+        limitations: ['无故障跳闸：不计短路暂态与重合闸；跳闸后单回线承载全部出口功率。', '出口功率超过剩余线路同步功率上限（25 kW）时无平衡点——功角单调逸出（失步），模型不自动动作。'],
+        alternatives: [{ title: '若负载为 30 kW（零出口基线）', text: '基线 P_elec = 0、δ₀ = 0：跳开一回不改变功率平衡，功角保持 0°。' }]
+      }
+    }
+  };
+  /* droop 轨感知派生（GT001.levelFor/summaryFor 先例同构——cfg 感知；integral / 缺省返回值逐字不变） */
+  function tlIsDroop(cfg) {
+    return !!(cfg && cfg.governor_model === 'droop' && (cfg.systemId === undefined || cfg.systemId === 'TL-001'));
+  }
+  TL001.levelFor = function (cfg) {
+    return tlIsDroop(cfg) ? TL001.model.governor_droop.level_on : TL001.level;
+  };
+  TL001.summaryFor = function (cfg) {
+    return tlIsDroop(cfg) ? TL001.model.governor_droop.summary_on : TL001.summary;   /* 替换（R-C-02） */
+  };
+  /* 模型文本按轨视图（R-C-02）：droop ⇒ 静态 assumptions / limitations 剔除积分轨专属条目 + 追加子对象条目，
+     equations 追加子对象方程；integral / 缺省 ⇒ 静态字段原样（同一引用面，零变化）。不入任何哈希。 */
+  TL001.modelViewFor = function (cfg) {
+    var m = TL001.model;
+    if (!tlIsDroop(cfg)) return { assumptions: m.assumptions, limitations: m.limitations, equations: m.equations };
+    var g = m.governor_droop;
+    return {
+      assumptions: m.assumptions.filter(function (a) { return g.excludeAssumptions.indexOf(a.id) === -1; }).concat(g.assumptions),
+      limitations: m.limitations.filter(function (t) {
+        return !g.excludeLimitationPrefixes.some(function (pfx) { return String(t).indexOf(pfx) === 0; });
+      }).concat(g.limitations),
+      equations: m.equations.concat(g.equations)
+    };
+  };
+  TL001.taglineFor = function (cfg) {
+    return tlIsDroop(cfg) ? TL001.model.governor_droop.tagline_on : TL001.tagline;
+  };
+  TL001.questionsFor = function (cfg) {
+    return (tlIsDroop(cfg) ? TL001.model.governor_droop.questions : TL001.questions).slice();
+  };
+  /* 故障 / 信号文本按轨派生（UI 消费入口；droop 变体只覆盖登记字段） */
+  TL001.faultFor = function (fault, cfg) {
+    var o = tlIsDroop(cfg) && fault ? TL001.model.governor_droop.faults[fault.family] : null;
+    if (!o) return fault;
+    var c = clone(fault);
+    Object.keys(o).forEach(function (k) { c[k] = o[k]; });
+    return c;
+  };
+  TL001.componentFor = function (component, cfg) {
+    var o = tlIsDroop(cfg) && component ? TL001.model.governor_droop.components[component.id] : null;
+    if (!o) return component;
+    var c = clone(component);
+    Object.keys(o).forEach(function (k) { c[k] = o[k]; });
+    return c;
+  };
+  TL001.signalFor = function (signal, cfg) {
+    var o = tlIsDroop(cfg) && signal ? TL001.model.governor_droop.signals[signal.id] : null;
+    if (!o) return signal;
+    var c = clone(signal);
+    Object.keys(o).forEach(function (k) { c[k] = o[k]; });
+    return c;
+  };
+  /* UI 预设（V1200 Q-B2-1(a) / TL001_V2 Q17，CHG-20261130-02）：界面起手配置显式 droop——**不在 defaults
+     盖章**（R-B2-01 ③：defaultConfig 零改、引擎不写默认值）；presets 为 UI 起手覆盖面，不入任何哈希，
+     经 FL.systems.presetConfig 消费（store.systemDraft）。 */
+  TL001.presets = { governor_model: 'droop' };
+  TL001.causalTemplateFor = function (family, cfg) {
+    var o = tlIsDroop(cfg) ? TL001.model.governor_droop.causalTemplates[family] : null;
+    return o || (TL001.causalTemplates ? TL001.causalTemplates[family] : null) || null;
+  };
+
   var ALL = [FL001, FC001, GT001, PV001, WT001, MG001, TL001];
   var BY_ID = {};
   ALL.forEach(function (s) { BY_ID[s.id] = s; });
@@ -10400,6 +10761,15 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     return cfg;
   }
 
+  /* UI 起手配置（V1200 Q-B2-1(a)）：defaultConfig + SystemDef.presets 覆盖（无 presets 的系统 ≡ defaultConfig）。
+     defaultConfig 保持零改——I-11 tl 套件 TL-001/default 守卫其输出不变。 */
+  function presetConfig(systemId) {
+    var s = requireSystem(systemId);
+    var cfg = defaultConfig(systemId);
+    if (s.presets) Object.keys(s.presets).forEach(function (k) { cfg[k] = clone(s.presets[k]); });
+    return cfg;
+  }
+
   function causalTemplate(systemId, faultFamily) {
     var s = requireSystem(systemId);
     if (!s.causalTemplates) return null;
@@ -10416,6 +10786,7 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     list: list,
     get: function (systemId) { return clone(requireSystem(systemId)); },
     defaultConfig: defaultConfig,
+    presetConfig: presetConfig,
     signalMap: signalMap,
     faults: faults,
     fault: faultFor,
@@ -11377,6 +11748,16 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
       }
     }
 
+    /* TL 联合轨 v2 调速器轨键（TL001_V2_G2B_SPEC_APPROVED v1.0 §5③ R-B2-01 四约束，CHG-20261130-01）：
+       ② 缺省按 integral 放行、出现时须在枚举 integral | droop 内；**非 TL 系统不新增拒收**
+       （不照搬上方「已盖章必有值」守卫——残留键对他系统零效应，也不入其 config_hash）；
+       ③ 默认值不盖章（normalizeConfig 不写入该键）。 */
+    if (system.id === 'TL-001' && config.governor_model !== undefined) {
+      if (config.governor_model !== 'integral' && config.governor_model !== 'droop') {
+        push('governor_model', '必须为 integral / droop（当前 ' + String(config.governor_model) + '）');
+      }
+    }
+
     var durForFault = (typeof duration === 'number' && isFinite(duration)) ? duration : system.duration_s;
 
     /* 故障 */
@@ -11403,12 +11784,22 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
       /* TL-001 联合轨（TL001_FMU_G2B_SPEC_APPROVED v1.0 §2.1/§2.5，CHG-20261125-02）：GT 三族镜像
          + line_fault（线路三相短路——TL 新族）；既有六系统家族面零改动 */
       if (system.id === 'TL-001') allowed = allowed.concat(['line_fault']);
+      /* TL 联合轨 v2 line_trip（TL001_V2_G2B_SPEC_APPROVED v1.0 §2 / Q14：仅 droop 轨可用——
+         新族无旧合法输入，closed-world 增长为 additive） */
+      if (system.id === 'TL-001') allowed = allowed.concat(['line_trip']);
       if (allowed.indexOf(fcfg.family) === -1) {
         /* 族面文案按系统派生（MG-001 四族；既有五系统消息逐字不变——PV/WT 显式追加
            不改消息面的现状 wart 沿袭，MG 新分支不扩大） */
         push('fault.family', system.id === 'MG-001'
           ? '必须为 none / load_step / shading_link / gust_link / island_event（当前 ' + String(fcfg.family) + '）'
           : '必须为 none / sensor_drift / load_step / actuator_fault（当前 ' + String(fcfg.family) + '）');
+      } else if (system.id === 'TL-001' && fcfg.family === 'line_trip' && fcfg.t_clear_s !== undefined && fcfg.t_clear_s !== null) {
+        /* V1200 符合性审查 R-C-07：line_trip 为永久跳闸、无清除事件（TL001_V2 §2）——t_clear_s 结构化拒收
+           （新族无旧合法输入，拒收为 additive） */
+        push('fault.t_clear_s', 'line_trip（双回线单回跳闸）为永久跳闸，不接受 t_clear_s');
+      } else if (system.id === 'TL-001' && fcfg.family === 'line_trip' && config.governor_model !== 'droop') {
+        push('fault.family', 'line_trip（双回线单回跳闸）仅下垂调速器轨可用：需要 governor_model = droop（当前 ' +
+          String(config.governor_model === undefined ? 'integral（缺省）' : config.governor_model) + '）');
       } else {
         var def = findFaultDef(system, fcfg.family);
         if (!def) {
@@ -13459,6 +13850,13 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     var isLoad = family === 'load_step';
     var isAct = family === 'actuator_fault';
     var isLine = family === 'line_fault';
+    /* TL 联合轨 v2（TL001_V2_G2B_SPEC_APPROVED v1.0 §1.2/§2，CHG-20261130-01）：governor_model = droop
+       ⇒ 下垂 + 一阶滞后（引擎无 line_open 配置面 ⇒ 无条件下垂——R-B-13）；line_trip ⇒ t ≥ t_start
+       起 p_elec_scale = 1/2 永久。integral（缺省）路径逐字不变。 */
+    var droop = cfg.governor_model === 'droop';
+    var isTrip = family === 'line_trip';
+    var K_D = 7.5, T_G = 0.5, U_REF = 25.0, TRIP_SCALE = 0.5;
+    var ALPHA = 1.0 - Math.exp(-DT_INT / T_G);   /* 每 Run 一次（exp 跨 libm 散差源登记——R-A2-06） */
     var u_cap = isAct ? 40.0 * magnitude / 100.0 : null;
     var tClear = isLine ? tStart + magnitude : (isAct && cfg.fault.t_clear_s != null ? cfg.fault.t_clear_s : null);
     var load0 = cfg.initial.load_kW;
@@ -13470,6 +13868,7 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
       return !!(isAct && time >= tStart - 1e-9 && !(tClear !== null && time >= tClear - 1e-9));
     }
     function scaleAt(time) {
+      if (isTrip) return (time >= tStart - 1e-9) ? TRIP_SCALE : 1.0;
       return (isLine && time >= tStart - 1e-9 && !(time >= tClear - 1e-9)) ? 0.0 : 1.0;
     }
 
@@ -13555,7 +13954,9 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
         var scale = scaleAt(time);
         /* ① 调速器积分（EQ-GTL1-9/10——host 面） */
         var fGov = (monitor && isSensor) ? f : f + b;
-        var uNext = clamp(u + KI * (50.0 - fGov) * h, 0.0, 40.0);
+        var uNext = droop
+          ? u + ALPHA * (clamp(U_REF - K_D * (fGov - 50.0), 0.0, 40.0) - u)
+          : clamp(u + KI * (50.0 - fGov) * h, 0.0, 40.0);
         var uEff = cappedAt(time) ? Math.min(uNext, u_cap) : uNext;
         /* ② 联合 RK4（y = [f, T3, δ]） */
         var k1 = chain(f, T3, d, uEff, demand, scale);
@@ -13672,13 +14073,15 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
        mg001_v1 golden 事件编码同源） */
     shading_link: 'shading_link', gust_link: 'gust_link', island_event: 'island_event',
     /* TL-001 线路三相短路（CHG-20261125-02；gt_tl_joint_v1 golden event_type 同源） */
-    line_fault: 'line_fault' };
+    line_fault: 'line_fault',
+    /* TL 联合轨 v2 单回跳闸（TL001_V2 §2；gt_tl_joint_v2 golden event_type 同源） */
+    line_trip: 'line_trip' };
   var TARGET_SIGNAL = {
     'FL-001': { sensor_drift: 'bias_A', load_step: 'P_load_demand_kW', actuator_fault: 'I_bat_cap_A' },
     'FC-001': { sensor_drift: 'bias_A', load_step: 'P_load_demand_kW', actuator_fault: 'I_fc_cap_A' },
     'GT-001': { sensor_drift: 'n_meas_rpm', load_step: 'P_load_demand_kW', actuator_fault: 'P_gen_cap_kW' },
     /* TL-001 联合轨（CHG-20261125-02）：GT 三族镜像 + line_fault 目标 = 线路传输功率 */
-    'TL-001': { sensor_drift: 'n_meas_rpm', load_step: 'P_load_demand_kW', actuator_fault: 'P_gen_cap_kW', line_fault: 'P_elec_kW' },
+    'TL-001': { sensor_drift: 'n_meas_rpm', load_step: 'P_load_demand_kW', actuator_fault: 'P_gen_cap_kW', line_fault: 'P_elec_kW', line_trip: 'P_elec_kW' },
     /* PV-001 新轨（PV001_G2B_SPEC_APPROVED §2）：sensor_drift 注入点为辐照度偏置，
        shading_step 为物理输入阶跃（有效真实辐照度） */
     'PV-001': { sensor_drift: 'bias_W_m2', shading_step: 'G_true_W_m2' },
@@ -13718,6 +14121,8 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     var family = cfg.fault.family;
     if (family === 'none') return [];
     var def = findFaultDef(system, family);
+    /* TL droop 轨文本变体（TL001_V2 §5①：sensor_drift 故障描述 droop 版——仅 droop 新输入生效） */
+    if (def && typeof system.faultFor === 'function') def = system.faultFor(def, cfg);
     var p = def && def.params[0] ? def.params[0] : { unit: '', precision: 0 };
     var target = def ? def.target : 'none';
     var comp = findComponent(system, target);
@@ -14164,6 +14569,10 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     (ids || []).forEach(function (idOrText) {
       var found = null;
       (system.model.assumptions || []).forEach(function (a) { if (a.id === idOrText) found = a; });
+      /* TL droop 轨子对象假设（TL001_V2 §5①——id 唯一，integral 模板不引用 ⇒ 既有输出零变化） */
+      if (!found && system.model.governor_droop) {
+        (system.model.governor_droop.assumptions || []).forEach(function (a) { if (a.id === idOrText) found = a; });
+      }
       list.push(found ? (found.id + '：' + found.text) : String(idOrText));
     });
     return list;
@@ -14270,6 +14679,13 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     var family = cfg.fault.family;
     var assumptionsAll = (system.model.assumptions || []).map(function (a) { return a.id + '：' + a.text; });
     var limitationsAll = (system.model.limitations || []).slice();
+    /* TL droop 轨（TL001_V2 §5①）：适用假设 / 限制追加子对象条目；模板按轨选取（causal 不入 run_hash） */
+    /* R-C-02：按轨替换（非追加）——modelViewFor 剔除积分轨专属条目（A-tl-manifold / F-1 局限等）后追加 droop 条目 */
+    if (typeof system.modelViewFor === 'function') {
+      var mv = system.modelViewFor(cfg);
+      assumptionsAll = (mv.assumptions || []).map(function (a) { return a.id + '：' + a.text; });
+      limitationsAll = (mv.limitations || []).slice();
+    }
     if (family === 'none') {
       return {
         rule_version: CAUSAL_RULE_VERSION,
@@ -14284,7 +14700,9 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
         monitorContrast: null
       };
     }
-    var tpl = system.causalTemplates && system.causalTemplates[family];
+    var tpl = (typeof system.causalTemplateFor === 'function')
+      ? system.causalTemplateFor(family, cfg)
+      : (system.causalTemplates && system.causalTemplates[family]);
     if (!tpl) {
       return {
         rule_version: CAUSAL_RULE_VERSION,
@@ -14480,6 +14898,10 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
          （§3.1 项 4 信号目录更新为登记预期面；本字段不入 run_hash/五类哈希）。 */
       signals: deepClone(system.signals).filter(function (sg) {
         return !(sg.onTrackOnly && !series[sg.id]);
+      }).map(function (sg) {
+        /* TL droop 轨信号文本变体（TL001_V2 §5①：P_gen_cmd 公式说明 droop 版；signalFor 仅 droop 生效，
+           元数据不入 run_hash——既有输入零变化） */
+        return (typeof system.signalFor === 'function') ? system.signalFor(sg, cfg) : sg;
       }),
       timeseries: { t: t, signals: series },
       events: events,
@@ -14639,6 +15061,15 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     var sameLoad = allEqualNumbers(bLoad, tLoad, 1e-9);
     addCheck('load-profile', '负载需求曲线一致', sameLoad,
       sameLoad ? '两个运行的负载需求曲线一致' : '负载需求曲线不一致（如 load_step），不能把差异归因于传感器/执行器故障');
+
+    /* TL 联合轨 v2（TL001_V2 §5 证据包/对比行 R-B2-06）：两 Run 调速器轨不同 ⇒ 差异含调速器形态，
+       不可归因于故障（additive——仅 TL-001 对出现；缺省 ≡ integral） */
+    if (bc.systemId === 'TL-001' || tc.systemId === 'TL-001') {
+      var bGov = bc.governor_model || 'integral';
+      var tGov = tc.governor_model || 'integral';
+      addCheck('governor-model', '调速器轨一致', bGov === tGov,
+        bGov === tGov ? ('governor_model = ' + bGov) : ('调速器轨不一致（' + bGov + ' vs ' + tGov + '），差异含调速器形态，不能归因于故障'));
+    }
 
     var sameObs = observationSignature(baselineRun) === observationSignature(trialRun);
     addCheck('observations', '观测定义一致', sameObs,
@@ -16371,7 +16802,9 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
      §2.0 / V080_WAVE_DESIGN DEC-2）。electrochem_model 显式 CHG 随 CHG-20261113-01 登记
      （FC001_ELECTROCHEM_G2B_SPEC_APPROVED v1.0 §2/§8 FCECH-G2b-04）。capacity_model 显式
      CHG 随 CHG-20261114-01 登记（FL001_CAPACITY_G2B_SPEC_APPROVED v1.0 §2/§8 FLCAP-G2b-04）。 */
-  var EVENT_KEYS = ['key', 'label', 'family', 'params', 't_start_s', 't_clear_s', 'inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model', 'feedback_mode'];
+  /* governor_model 显式 CHG 随 CHG-20261130-01/02 登记（TL001_V2_G2B_SPEC_APPROVED v1.0 §5③ / Q18——
+     electrochem B-1(a) 显式键条件式先例：仅显式提供时入归一化面与 scenarioHash ⇒ 既有场景哈希零变化）。 */
+  var EVENT_KEYS = ['key', 'label', 'family', 'params', 't_start_s', 't_clear_s', 'inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model', 'governor_model', 'feedback_mode'];
   /* 事件级模型深度轨（B-2 定案，CHG-20261104-12 ③）：枚举三值；缺省解析为系统默认轨
      （defaults.inertia_model，GT-001 = thermo，Q4 定案）；scenarioHash 含解析后的轨。
      跨深度对比场景（A 线教学 payoff）经该键显式钉轨。 */
@@ -16388,6 +16821,10 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
      :184-186）禁止缺省轨入哈希形态（热/惯量先例的既有场景哈希变化发生在 v0.x 宽容期、
      属登记预期失效面，八面冻结后不可复制）⇒ 既有 FC 场景 scenarioHash 零变化（Q9 定案）。 */
   var ELECTROCHEM_MODELS = ['off', 'on'];
+  /* 事件级调速器轨（TL001_V2 §5③ / Q18，CHG-20261130-01/02）：枚举 integral | droop；仅显式提供时
+     写入归一化事件与 hashProjection；声明判据 = SystemDef model.governor_droop 子对象存在（该轨不在
+     defaults 盖章——R-B2-01 ③）；line_trip 族要求显式 droop（引擎 validateConfig 同构守卫前移）。 */
+  var GOVERNOR_MODELS = ['integral', 'droop'];
   /* 事件级容量/内阻二阶效应轨（FL001_CAPACITY_G2B_SPEC_APPROVED v1.0 §1.1 裁定点二定案 (a)
      组合键 + §2 显式 CHG，CHG-20261114-01 批准链；ELECTROCHEM_MODELS B-1(a) 先例同构）：
      枚举两值；**仅在场景输入显式提供时**写入归一化事件与 hashProjection（B-1(a) 显式键
@@ -16801,6 +17238,24 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
       }
     }
 
+    /* governor_model（TL001_V2 §5③ / Q18）：显式键条件式（electrochem B-1(a) 先例） */
+    var governor = null;
+    var declaresGovernor = !!(system && system.model && system.model.governor_droop);
+    if (ev.governor_model !== undefined) {
+      if (!declaresGovernor) {
+        errors.push({ field: at + '.governor_model', message: '系统 ' + (system ? system.id : '?') + ' 未声明调速器轨（governor_model 仅适用于 TL-001）' });
+      } else if (GOVERNOR_MODELS.indexOf(ev.governor_model) === -1) {
+        errors.push({ field: at + '.governor_model', message: '必须为 integral / droop（收到 ' + String(ev.governor_model) + '）' });
+      } else {
+        governor = ev.governor_model;
+      }
+    }
+    if (ev.family === 'line_trip' && declaresGovernor && governor !== 'droop' && ev.governor_model === undefined) {
+      errors.push({ field: at + '.governor_model', message: 'line_trip（双回线单回跳闸）仅下垂调速器轨可用：事件需显式 governor_model = droop' });
+    } else if (ev.family === 'line_trip' && governor === 'integral') {
+      errors.push({ field: at + '.governor_model', message: 'line_trip（双回线单回跳闸）仅下垂调速器轨可用：需要 governor_model = droop（收到 integral）' });
+    }
+
     /* feedback_mode */
     var mode = null;
     if (ev.feedback_mode === undefined) {
@@ -16819,6 +17274,7 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
     if (inertia !== null) out.inertia_model = inertia; /* 解析后的轨（缺省 = 系统默认轨）入归一化面与哈希 */
     if (thermal !== null) out.thermal_model = thermal; /* 解析后的轨（缺省 = 系统默认轨）入归一化面与哈希 */
     if (electrochem !== null) out.electrochem_model = electrochem; /* B-1(a)：仅显式提供时入归一化面与哈希（缺省轨不入——引擎盖章层承载） */
+    if (governor !== null) out.governor_model = governor; /* TL001_V2 Q18：仅显式提供时入归一化面与哈希 */
     if (capacity !== null) out.capacity_model = capacity; /* B-1(a)：仅显式提供时入归一化面与哈希（缺省轨不入——引擎盖章层承载；FLCAP-G2b-04，CHG-20261114-01） */
     return out;
   }
@@ -16870,6 +17326,7 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
           thermal_model: e.thermal_model, /* 解析后的热模型轨（未声明系统为 undefined；FL 场景哈希变化 = 预期失效面） */
           capacity_model: e.capacity_model, /* B-1(a)：仅显式提供时有值（缺省 undefined 不入哈希 ⇒ 既有场景哈希零变化） */
           electrochem_model: e.electrochem_model, /* B-1(a)：仅显式提供时有值（缺省 undefined 不入哈希 ⇒ 既有场景哈希零变化） */
+          governor_model: e.governor_model, /* TL001_V2 Q18：仅显式提供时有值（缺省 undefined 不入哈希 ⇒ 既有场景哈希零变化） */
           feedback_mode: e.feedback_mode
         };
       })
@@ -16915,6 +17372,8 @@ select.input { font-family: var(--font-body); font-size: 12.5px; padding-right: 
        absent）；引擎 validateConfig 枚举 + 组合守卫 + simulateFL001Capacity 分派承接口
        （(off,on) 组合已被场景层守卫拒绝——双落点之二，引擎侧为第三道防线）。 */
     if (ev.capacity_model) patch.capacity_model = ev.capacity_model;
+    /* 调速器轨透传（TL001_V2 Q18）：仅显式提供时透传；缺省 = integral（引擎不盖章） */
+    if (ev.governor_model) patch.governor_model = ev.governor_model;
     return FL.core.createConfig(systemId, patch);
   }
 
@@ -17089,6 +17548,18 @@ function importScenarioEnvelope(payload) {
       system: 'GT-001',
       events: [
         { key: 'ev1', label: '燃料阀卡涩', family: 'actuator_fault', params: { magnitude: 50 }, t_start_s: 20, t_clear_s: 35, feedback_mode: 'closed_loop' }
+      ]
+    },
+    /* TL-001 样例（V1200 Q-B2-9(a)，CHG-20261130-02）：场景页新建 TL 事件按 presets 显式写入
+       governor_model = droop（入 scenarioHash——合法新输入；核心缺省语义 integral 不变）；
+       line_trip 仅 droop 轨可用（TL001_V2 §2）。 */
+    'TL-001': {
+      scenario_id: 'sample-tl001-line-trip',
+      version: 1,
+      label: 'TL-001 双回线单回跳闸样例（下垂调速器轨，闭环，@ 20 s）',
+      system: 'TL-001',
+      events: [
+        { key: 'ev1', label: '双回线单回跳闸', family: 'line_trip', params: {}, t_start_s: 20, feedback_mode: 'closed_loop', governor_model: 'droop' }
       ]
     }
   };
@@ -17422,8 +17893,9 @@ function importScenarioEnvelope(payload) {
   }
 
   /* ================================================================== */
-  /* 预设路径数据（8 条路径 = 4 系统主线 × 5 步 + GT/FL 跨深度扩展 + WT ×2          */
-  /* + MG-001 三段式平衡重整（V130 DEC-3 CHG-20261113-04）；                        */
+  /* 预设路径数据（9 条路径 = 4 系统主线 × 5 步 + GT/FL 跨深度扩展 + WT ×2          */
+  /* + MG-001 三段式平衡重整（V130 DEC-3 CHG-20261113-04）                          */
+  /* + TL-001 droop 主线（V1200 B2-5 / S-3，CHG-20261130-02）；                    */
   /* 事实源：systems.js + docs/FAULT_CATALOG.md + GTL1/FL001/WT001/MG001 G2B APPROVED 规格 */
   /* 文案口径：合成演示定位（L0 行为级演示 / 合成示例数据 synthetic）、解释已知故障 */
   /* 的传播路径、不做检测/定位/诊断声明；禁词零命中（tests/teaching.test.js 自查）。 */
@@ -17835,7 +18307,58 @@ function importScenarioEnvelope(payload) {
     ]
   };
 
-  var PATHS = [FL_PATH, FC_PATH, GT_PATH, GT_CROSS_PATH, WT_BIAS_PATH, WT_GUST_PATH, FL_CROSS_PATH, MG_PATH];
+  /* ---- TL-001：输电线路联合系统（S-3 教学路径——V1200 B2-5 / Q-B2-6(a)，CHG-20261130-02；
+        TL001_V2_G2B_SPEC_APPROVED v1.0 droop 轨主线，scope = approved_tl）。
+        第⑤步 3 事件全部显式 governor_model = droop（Q-B2-9 / Q18 显式键）；line_trip 为零参数族
+        （params: {}）。叙事数值 = 默认负载 20 kW（出口基线）droop 轨引擎输出，与 gt_tl_joint_v2 golden
+        joint_line_fault / joint_line_trip 同配置；sensor_drift 两局为 20 kW 基线（approved_tl 负载域）。
+        积分调速器轨（F-1 角点）只作旁注——跨轨对照路径为 ROADMAP C-8 候选。 ---- */
+  var TL_SPEC = {
+    scenario_id: 'path-tl-001-eval',
+    version: 1,
+    label: 'TL-001 教学路径评测：线路三相短路 + 双回线单回跳闸 + 转速偏置（下垂调速器轨，闭环）',
+    system: 'TL-001',
+    events: [
+      { key: 'ev-line-fault', label: '线路三相短路 0.5 s 闭环', family: 'line_fault', params: { magnitude: 0.5 }, t_start_s: 20, feedback_mode: 'closed_loop', governor_model: 'droop' },
+      { key: 'ev-line-trip', label: '双回线单回跳闸 闭环', family: 'line_trip', params: {}, t_start_s: 20, feedback_mode: 'closed_loop', governor_model: 'droop' },
+      { key: 'ev-sensor-cl', label: '转速偏置 闭环', family: 'sensor_drift', params: { magnitude: 0.3 }, t_start_s: 20, feedback_mode: 'closed_loop', governor_model: 'droop' }
+    ]
+  };
+
+  var TL_PATH = {
+    pathId: 'path-tl-001',
+    title: '输电线路：功角摇摆、单回跳闸与下垂调速',
+    system: 'TL-001',
+    goal: '看清机组经线路接入强电网后的三类现象：线路三相短路让转子加速、功角摆到 58.17° 后再同步；双回线跳开一回让同步功率上限减半、功角移到约 23.58° 的新平衡点；转速偏置在下垂调速器下只让燃料指令下移固定量（25 → 22.75），频率被电网钳在 50 Hz。',
+    prerequisites: '建议先完成 path-gt-001 路径（GT-001 热力链、调速器与转速双通道）；认识 TL-001 拓扑：燃气涡轮机组经两回并联输电线路（等值 3.2 Ω）接入 400 V / 50 Hz 无穷母线，默认负载 20 kW 时机组向电网输出 10 kW（δ₀ = 11.54°）。本路径全程使用下垂调速器轨（governor_model = droop，系统页起手配置）。',
+    steps: [
+      stepInject(
+        'TL-001 是 GT+TL 联合功角摇摆演示模型（单转子形集总参数模型 + 合成示例数据 synthetic，非机组/电网动态验证）：转子惯量由燃气涡轮摇摆方程承载，线路传输功率 P_elec = (V_gen·V_inf/X_line)·sin δ 作为转子的出口项，功角 δ 随频率偏差积分。第一步在输电线路注入 0.5 s 的金属性三相短路（t = 20 s，运行前写进配置的已知故障）。请在系统页拓扑里找到两个主角：输电线路（line_fault / line_trip 注入点）与调速器（下垂调速 K_D = 7.5 kW_eq/Hz、一阶滞后 T_g = 0.5 s）。',
+        '系统页 · 拓扑：燃气涡轮 → 同步发电机 → 输电线路 → 无穷母线；部件检查器看输电线路（P_elec、δ）与调速器（下垂律）。'
+      ),
+      stepClosedLoop(
+        '短路窗 [20.0, 20.5) s 内线路传输功率归零（P_elec 10 → 0 kW），发电机出力送不出去，转子功率出现 +10 kW 盈余而加速：频率最高 50.3740 Hz，功角由 11.54° 摆到最大 58.17°。20.5 s 清除后大功角下的同步功率冲到峰值 42.64 kW，把转子拉回；电池一次调频（24 kW/Hz）提供主要阻尼，频率最低 49.3706 Hz，摇摆衰减后回到 δ = 11.54°、P_elec = 10 kW。下垂调速器经燃烧室热惯性滤波，对摇摆的贡献很小，终点燃料指令仍为 25。',
+        '信号页 · 三线同看：P_elec_kW（10 → 0 → 峰值 42.64 → 10 kW）、delta_rad（最大 58.17°）、f_true_Hz（49.3706–50.3740 Hz）；辅看 P_bat_true_kW 的阻尼作用。',
+        { label: '仅监测视角', text: '线路短路是物理故障，与控制模式无关：仅监测 Run 与闭环 Run 曲线重合——没有可隔离的测量通道故障。' }
+      ),
+      stepMonitorCompare(
+        '转速偏置是测量通道故障，这里才用得上仅监测对照。闭环下下垂调速器按偏高 0.3 Hz 的读数把燃料目标下移 7.5 × 0.3 = 2.25，燃料指令经 0.5 s 一阶滞后稳定在 22.75（不再继续下降），机组出力降到 22.003 kW；同步功率把频率钳在 50 Hz（最低 49.9968 Hz），缺口由线路补足——出口由 10 kW 减到 7.003 kW，功角 11.54° → 8.05°。仅监测下调速器使用健康频率，燃料指令保持 25，真实状态不变，只有转速读数偏高 18 rpm。',
+        '对比页 · 转速偏置 闭环 vs 仅监测（同为 droop 轨）：P_gen_cmd_kW（22.75 vs 25）、P_elec_kW（7.003 vs 10 kW）、delta_rad（8.05° vs 11.54°）；n_meas_rpm 两条都偏高 18 rpm。',
+        { label: '积分调速器旁注', text: '若改用积分调速器轨（governor_model = integral，扩展预览），同一偏置让燃料指令一路下降到 1.196，出力降为负值（−5.134 kW）、线路由出口转为进口 20.068 kW——即登记在案的 F-1 角点；两轨调速器形态不同，对比页会提示差异不可归因于故障。' }
+      ),
+      stepCausal(
+        '因果页沿 tl-line-trip 链解释单回跳闸：两回并联线路跳开一回 → 等值电抗 3.2 → 6.4 Ω、同步功率上限 50 → 25 kW → 功角尚未变化时出口功率瞬时减半（10 → 5 kW）→ 转子获得 +5 kW 盈余而加速（频率最高 50.1038 Hz）→ 功角过冲到 25.92° 后收敛到 asin(10/25) ≈ 23.58°，出口功率恢复 10 kW → 恒等式 r_true ≡ 0 维持。判读要点：送出同样的功率需要更大的功角——离 90° 越近，再遇扰动越容易失步。本页只解释运行前注入的已知事件，不做检测、定位或诊断。',
+        '因果页 · tl-line-trip 因果链 n1…n4：跳闸（config）→ 转子盈余（mechanism）→ 功角新平衡点（observation）→ 恒等式（algebraic_identity）。'
+      ),
+      stepEval(
+        '评测入口：本路径预置 3 事件场景（线路三相短路 0.5 s / 双回线单回跳闸 / 转速偏置 0.3 Hz，全部闭环、全部显式 governor_model = droop——line_trip 为零参数族，仅下垂调速器轨可用）。执行后重点核对：短路轨的功角峰值 58.17° 与再同步、跳闸轨的新平衡功角 23.58°、偏置轨的燃料指令稳态 22.75 与线路出口 7.003 kW，并与第②③④步结论逐条对照。',
+        '场景页 · 导入第⑤步场景 JSON → 校验 → 按事件序执行 3 Run；结果行核对 family / 调速器轨 chip（droop）/ 关键指标，「载入查看」回到曲线与因果页。',
+        TL_SPEC
+      )
+    ]
+  };
+
+  var PATHS = [FL_PATH, FC_PATH, GT_PATH, GT_CROSS_PATH, WT_BIAS_PATH, WT_GUST_PATH, FL_CROSS_PATH, MG_PATH, TL_PATH];
 
   /* ================================================================== */
   /* 挂载                                                               */
@@ -17923,6 +18446,50 @@ function importScenarioEnvelope(payload) {
     return CSV_BOM + lines.join('\n') + '\n';
   }
 
+  /* V1200 B2-0c D-5：initial 系统专有键 ↔ 契约投影字段（scenarioView initial_* 同名映射） */
+  var INITIAL_EXTRA = [['G0_W_m2', 'initial_G0_W_m2'], ['v0_ms', 'initial_v0_ms'], ['p_sched_kW', 'initial_p_sched_kW']];
+  /* 模型轨键（实现配置面）——导出写入 config.json tracks，导入还原 */
+  var TRACK_KEYS = ['inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model',
+    'governor_model'];   /* V1200 B2-2：TL 调速器轨（R-B2-03 证据包往返不丢轨键） */
+  /* 旧包（无 tracks）轨键推断：仅对系统 defaults 声明了该键的系统生效；判据 = 该轨特有序列列
+     （on 轨才有非空值的列）。返回 null = 无法推断（交由系统默认 / normalizeConfig）。 */
+  var TRACK_INFERENCE = {
+    thermal_model: { signal: 'T_bat_K' },
+    capacity_model: { signal: 'E_cap_kWh' },
+    electrochem_model: { signal: 'T_st_K' }
+  };
+  function hasNonNull(arr) {
+    if (!Array.isArray(arr)) return false;
+    for (var i = 0; i < arr.length; i++) if (arr[i] !== null && arr[i] !== undefined) return true;
+    return false;
+  }
+  function restoreInitial(sc) {
+    var src = sc.initial || { load_kW: sc.initial_load_kW, SOC_pct: sc.initial_SOC_pct };
+    var initial = JSON.parse(JSON.stringify(src));
+    INITIAL_EXTRA.forEach(function (pair) {
+      if ((initial[pair[0]] === undefined || initial[pair[0]] === null) && isNum(sc[pair[1]])) initial[pair[0]] = sc[pair[1]];
+    });
+    return initial;
+  }
+  function restoreTracks(sc, cfg, csvSignals, warnings) {
+    var tracks = (sc.tracks && typeof sc.tracks === 'object') ? sc.tracks : null;
+    var sys = FL.systems && FL.systems._raw ? FL.systems._raw.get(cfg.systemId) : null;
+    var declared = (sys && sys.defaults) || {};
+    TRACK_KEYS.forEach(function (k) {
+      if (tracks && typeof tracks[k] === 'string') { cfg[k] = tracks[k]; return; }
+      if (typeof sc[k] === 'string') { cfg[k] = sc[k]; return; }      /* 投影字段（inertia_model 等） */
+      if (tracks || declared[k] === undefined) return;                /* 新包未写 = 该系统无此键 */
+      var rule = TRACK_INFERENCE[k];
+      if (!rule) {                                                    /* 无推断规则 → normalizeConfig 默认轨 */
+        warnings.push('旧版证据包未携带模型轨键：' + k + ' 无序列推断规则，按系统默认轨 ' + String(declared[k]) + ' 还原');   /* R-C-05 */
+        return;
+      }
+      var inferred = hasNonNull(csvSignals[rule.signal]) ? 'on' : 'off';
+      cfg[k] = inferred;
+      warnings.push('旧版证据包未携带模型轨键：' + k + ' 按序列列 ' + rule.signal + ' 推断为 ' + inferred);
+    });
+  }
+
   function bundleConfig(run) {
     /* config.json：契约 §2.1 字段面 + 实现字段（fault/initial/noise，fault 标 truth_only）。
        run_hash 只覆盖契约投影（config_hash），实现字段变更不影响身份。 */
@@ -17931,6 +18498,17 @@ function importScenarioEnvelope(payload) {
     sc.systemId = cfg.systemId;
     sc.fault = JSON.parse(JSON.stringify(cfg.fault || null));
     sc.initial = { load_kW: cfg.initial.load_kW, SOC_pct: cfg.initial.SOC_pct };
+    /* V1200 B2-0c D-5（CHG-20261130-03）：initial 系统专有键（G0_W_m2 / v0_ms / p_sched_kW）与模型轨键
+       作为**实现字段**写出（不入 config_hash / run_hash——fault / initial 实现字段先例）；导入据此还原，
+       旧包缺 tracks 时按投影字段 / 序列列集推断（见 restoreTracks）。 */
+    INITIAL_EXTRA.forEach(function (pair) {
+      if (cfg.initial && cfg.initial[pair[0]] !== undefined && cfg.initial[pair[0]] !== null) sc.initial[pair[0]] = cfg.initial[pair[0]];
+    });
+    var tracks = {};
+    TRACK_KEYS.forEach(function (k) {
+      if (cfg[k] !== undefined && cfg[k] !== null) tracks[k] = cfg[k];
+    });
+    if (Object.keys(tracks).length) sc.tracks = tracks;
     sc.noise = cfg.noise ? { enabled: cfg.noise.enabled, seed: cfg.noise.seed, level: cfg.noise.level } : null;
     sc.__exposure_note = 'fault 为 truth_only 载荷；blind 投影严禁包含';
     return sc;
@@ -18112,9 +18690,27 @@ function importScenarioEnvelope(payload) {
       t: imported.timeseries.t, series: imported.timeseries.signals,
       integrals: null, runId: imported.runId
     });
-    function tolFor(unit) {
-      if (unit === 'kWh') return 1e-5;        /* §7.2：求积复核放宽（解析 golden 门禁仍为 1e-6） */
-      if (unit === 'pp' || unit === '%') return 5e-4;
+    /* V1200 B2-0c D-4（CHG-20261130-03；契约 §7.2 修订）：记录指标为引擎解析 / 子步积分口径、导入重算为
+       0.1 s 序列梯形口径时（跨口径），kWh 容差加「一采样步能量」界 dt·max|P_src|/3600——梯形对台阶
+       （load_step / line_fault 等事件跳变）的误差上界；P_src 取该指标 source_signal_ids 中的 kW 序列。
+       同口径维持 1e-5。 */
+    function stepEnergyBound(rm) {
+      var ids = Array.isArray(rm.source_signal_ids) ? rm.source_signal_ids : [];
+      var pmax = 0;
+      ids.forEach(function (id) {
+        if (!/_kW$/.test(id)) return;
+        var arr = imported.timeseries.signals[id];
+        if (!Array.isArray(arr)) return;
+        arr.forEach(function (v) { if (isNum(v) && Math.abs(v) > pmax) pmax = Math.abs(v); });
+      });
+      return (isNum(imported.config.dt_s) ? imported.config.dt_s : 0.1) * pmax / 3600;
+    }
+    function tolFor(rm, match) {
+      if (rm.unit === 'kWh') {
+        var crossMethod = rm.method && match.method && rm.method !== match.method;
+        return 1e-5 + (crossMethod ? stepEnergyBound(rm) : 0);  /* §7.2：求积复核放宽（解析 golden 门禁仍为 1e-6） */
+      }
+      if (rm.unit === 'pp' || rm.unit === '%') return 5e-4;
       return 1e-9;
     }
     recordedMetrics.forEach(function (rm) {
@@ -18122,17 +18718,20 @@ function importScenarioEnvelope(payload) {
       var match = null;
       for (var i = 0; i < recomputed.length; i++) if (recomputed[i].metric_id === rm.metric_id) { match = recomputed[i]; break; }
       if (!match || match.value === null || match.value === undefined) return;
-      var tol = tolFor(rm.unit);
+      var tol = tolFor(rm, match);
       if (Math.abs(match.value - rm.value) > tol) {
         problems.push(err('CN-E08', 'metrics.' + rm.metric_id,
           '指标复核不一致：' + rm.metric_id + '（记录 ' + rm.value + '，重算 ' + match.value + '）',
           '标记为未验证并保留原运行'));
       }
     });
+    /* V1200 B2-0c D-3（CHG-20261130-03；契约 §7.2 修订）：检查以**记录指标** + 导入序列重跑——能量一致性类
+       检查比对的是引擎积分口径的指标账本，喂入梯形重算指标会把跨口径求积差误判为账本不平；指标本身与序列
+       的一致性已由上方逐项复核（D-4 容差）独立承担。 */
     var recomputedChecks = FL.core.checks.evaluate({
       system: system, systemId: system.id, config: imported.config,
       t: imported.timeseries.t, series: imported.timeseries.signals,
-      metrics: recomputed, events: imported.events, snapshots: imported.snapshots, runId: imported.runId
+      metrics: recordedMetrics, events: imported.events, snapshots: imported.snapshots, runId: imported.runId
     });
     recordedChecks.forEach(function (rc) {
       for (var i = 0; i < recomputedChecks.length; i++) {
@@ -18207,14 +18806,14 @@ function importScenarioEnvelope(payload) {
       dt_s: sc.dt_s,
       feedback_mode: sc.feedback_mode,
       fault: sc.fault || { family: 'none', faultId: null, t_start_s: null, params: {} },
-      initial: sc.initial || { load_kW: sc.initial_load_kW, SOC_pct: sc.initial_SOC_pct },
+      initial: restoreInitial(sc),
       noise: sc.noise ? { enabled: true, seed: sc.noise.seed, level: sc.noise.level }
         : { enabled: false, seed: 12345, level: 0 }
     };
-    /* A-1 惯性双轨：新导出包携带 inertia_model；旧包缺省 → normalizeConfig 补系统默认轨 */
-    if (sc.inertia_model !== undefined && sc.inertia_model !== null) {
-      cfg.inertia_model = sc.inertia_model;
-    }
+    /* A-1 惯性双轨：新导出包携带 inertia_model；旧包缺省 → normalizeConfig 补系统默认轨。
+       V1200 B2-0c D-5：统一经 restoreTracks（tracks 实现字段 > 投影字段 > 旧包序列列集推断）。 */
+    var restoreWarnings = [];
+    restoreTracks(sc, cfg, csv.signals, restoreWarnings);
     var ts = { t: csv.t, signals: csv.signals };
     FL.contract.validateTimeSeries(ts, cfg).forEach(function (e) { throw e; });
 
@@ -18321,10 +18920,13 @@ function importScenarioEnvelope(payload) {
     if (problems.length) throw problems[0];
 
     /* N-7：schema minor 更高 → 警告 + 忽略未知字段（记录） */
+    var warnings = [];
     if (ver.minor > 0) {
-      run.importWarnings = ['证据包 schema minor 版本较高（' + manifest.schema_version + '），未知字段已忽略'];
+      warnings.push('证据包 schema minor 版本较高（' + manifest.schema_version + '），未知字段已忽略');
     }
-    if (ver.unknown_fields.length) run.importWarnings = ver.unknown_fields;
+    if (ver.unknown_fields.length) warnings = warnings.concat(ver.unknown_fields);
+    warnings = warnings.concat(restoreWarnings);
+    if (warnings.length) run.importWarnings = warnings;
     run.importedFrom = { bundle_schema_version: manifest.bundle_schema_version, at: manifest.created_at };
     if (opts.freeze !== false) FL.registry.deepFreeze(run);
     return run;
@@ -21197,6 +21799,9 @@ function importScenarioEnvelope(payload) {
 
   function systemDraft(systemId) {
     try {
+      /* V1200 Q-B2-1(a)：UI 起手配置经 presetConfig（TL-001 显式 droop——C-3 approved 轨）；
+         无 presets 的系统 presetConfig ≡ defaultConfig（既有六系统起手配置逐字不变） */
+      if (FL.systems && FL.systems.presetConfig) return FL.systems.presetConfig(systemId);
       if (FL.systems && FL.systems.defaultConfig) return FL.systems.defaultConfig(systemId);
       if (FL.core && FL.core.createConfig) return FL.core.createConfig(systemId, {});
     } catch (e) { console.error('[store] default config failed', e); }
@@ -21262,6 +21867,9 @@ function importScenarioEnvelope(payload) {
       if (c.systemId === want.systemId && c.modelVersion === want.modelVersion &&
         c.duration_s === want.duration_s && c.dt_s === want.dt_s &&
         c.feedback_mode === want.feedback_mode &&
+        /* V1200 符合性审查 R-C-04：TL 调速器轨须一致（缺省 ≡ integral）——UI 起手改为 droop 后避免复用
+           积分轨基准（对比页 governor-model 检查会判为不可归因） */
+        (c.governor_model || 'integral') === (draft.governor_model || 'integral') &&
         JSON.stringify(c.initial) === JSON.stringify(draft.initial)) {
         state.baselineRun = r;
         return r;
@@ -24471,13 +25079,25 @@ function importScenarioEnvelope(payload) {
      config（且属于该系统时）；非 FL 系统无 levelFor 入口时恒读静态 level 字段。 */
   function cfgOf(sysDef, state0) {
     const run = state0 && state0.activeRun;
-    return (run && sysDef && run.systemId === sysDef.id && run.config) ? run.config : null;
+    if (run && sysDef && run.systemId === sysDef.id && run.config) return run.config;
+    /* V1200 Q-B2-1(a)：无当前运行时取 UI 起手配置（presetConfig——TL-001 显式 droop）；无 presets 的
+       系统 presetConfig ≡ defaultConfig，levelFor/summaryFor 对默认轨返回静态字段 ⇒ 他系统文本零变化 */
+    try {
+      return (sysDef && FL.systems && FL.systems.presetConfig) ? FL.systems.presetConfig(sysDef.id) : null;
+    } catch (e) { return null; }
   }
   function levelTextOf(sysDef, state0) {
     if (sysDef && typeof sysDef.levelFor === 'function') {
       try { return String(sysDef.levelFor(cfgOf(sysDef, state0)) || sysDef.level); } catch (e) { /* 回落静态字段 */ }
     }
     return (sysDef && sysDef.level) || 'L0';
+  }
+  /* 轨感知标语（TL001_V2 §5①：tagline 变体——systems.js TL001.taglineFor；其余系统静态字段） */
+  function taglineTextOf(sysDef, state0) {
+    if (sysDef && typeof sysDef.taglineFor === 'function') {
+      try { return String(sysDef.taglineFor(cfgOf(sysDef, state0)) || sysDef.tagline || ''); } catch (e) { /* 回落静态字段 */ }
+    }
+    return (sysDef && sysDef.tagline) || '';
   }
   function summaryTextOf(sysDef, state0) {
     if (sysDef && typeof sysDef.summaryFor === 'function') {
@@ -24641,9 +25261,12 @@ function importScenarioEnvelope(payload) {
       const fault = firstFault(def);
       const isBaseline = s.id === 'FL-001';
       const isApprovedFc = s.id === 'FC-001'; /* V3-04 升正式 */
+      /* C-3（V1200 Q-B2-5(a)，CHG-20261130-02）：TL-001 下垂调速器轨升 approved（scope = approved_tl，
+         以 governor_model = droop 为条件）；integral 轨 Run 的 Run 级 scope 仍为扩展预览 */
+      const isApprovedTl = s.id === 'TL-001';
       const badgeLabel = isBaseline ? '基准实验'
-        : isApprovedFc ? '已验收（1.1.0）' : previewBadgeLabel(s);
-      const badgeTone = isBaseline ? 'acc' : isApprovedFc ? 'warm' : 'neutral';
+        : isApprovedFc ? '已验收（1.1.0）' : isApprovedTl ? '已验收（droop 轨）' : previewBadgeLabel(s);
+      const badgeTone = isBaseline ? 'acc' : (isApprovedFc || isApprovedTl) ? 'warm' : 'neutral';
       /* 卡内 level 文本挂 ref：refresh() 里按 cfg.thermal_model 经 levelFor 派生刷新
          （FL-001 thermal on 运行显示 L1 标签；其余系统恒为静态 level 字段）。 */
       const levelEl = el('span', { class: 'home-sys-level' }, s.level || 'L0');
@@ -24658,7 +25281,7 @@ function importScenarioEnvelope(payload) {
           el('span', { class: 'badge', 'data-tone': badgeTone }, badgeLabel)
         ]),
         el('span', { class: 'home-sys-title display' }, s.title),
-        el('span', { class: 'home-sys-tagline' }, s.tagline || ''),
+        el('span', { class: 'home-sys-tagline' }, taglineTextOf(def || s, state()) || s.tagline || ''),
         el('span', { class: 'home-sys-fault' }, [
           el('span', { class: 'eyebrow' }, '默认故障'),
           el('span', { class: 'home-sys-fault-text' }, faultSummary(fault))
@@ -24847,7 +25470,11 @@ function importScenarioEnvelope(payload) {
     const model = sysDef.model || {};
 
     /* ---- main column ---- */
-    const questions = (sysDef.questions || []).map((q, i) => el('li', { class: 'home-q' }, [
+    /* 轨感知提问（TL001_V2 §5① questions 变体——systems.js TL001.questionsFor；其余系统静态字段） */
+    const qList = (typeof sysDef.questionsFor === 'function')
+      ? sysDef.questionsFor(cfgOf(sysDef, st))
+      : (sysDef.questions || []);
+    const questions = (qList || []).map((q, i) => el('li', { class: 'home-q' }, [
       el('span', { class: 'home-q-num mono' }, String(i + 1).padStart(2, '0')),
       el('span', { class: 'home-q-text' }, q)
     ]));
@@ -24927,7 +25554,7 @@ function importScenarioEnvelope(payload) {
       el('div', { class: 'panel-body home-detail-body' }, [
         el('div', { class: 'home-detail-headline' }, [
           el('h3', { class: 'home-detail-title display' }, sysDef.experimentName || sysDef.title),
-          el('p', { class: 'home-detail-tagline' }, sysDef.tagline || ''),
+          el('p', { class: 'home-detail-tagline' }, taglineTextOf(sysDef, st) || ''),
           el('p', { class: 'home-detail-summary' }, summaryTextOf(sysDef, st) || '')
         ]),
         el('div', { class: 'home-block home-questions' }, [
@@ -25125,12 +25752,14 @@ function importScenarioEnvelope(payload) {
     if (!sysDef) { ui.toast('系统数据尚未就绪', 'warn'); return; }
     if (local.activeDrawer) { local.activeDrawer.close(); local.activeDrawer = null; }
     const model = sysDef.model || {};
-    const assumptions = (model.assumptions || []).map((a) => el('li', { class: 'home-assume-item' }, [
+    /* 按轨模型视图（R-C-02——systems.js TL001.modelViewFor；其余系统静态字段） */
+    const mview = (typeof sysDef.modelViewFor === 'function') ? sysDef.modelViewFor(cfgOf(sysDef, state())) : model;
+    const assumptions = (mview.assumptions || []).map((a) => el('li', { class: 'home-assume-item' }, [
       el('span', { class: 'home-assume-id mono' }, a.id),
       el('span', { class: 'home-assume-text' }, a.text)
     ]));
-    const limitations = (model.limitations || []).map((t) => el('li', { class: 'home-limitation-item' }, t));
-    const equations = (model.equations || []).map((eq) => el('div', { class: 'home-eq' }, [
+    const limitations = (mview.limitations || []).map((t) => el('li', { class: 'home-limitation-item' }, t));
+    const equations = (mview.equations || []).map((eq) => el('div', { class: 'home-eq' }, [
       el('div', { class: 'home-eq-head' }, [
         el('span', { class: 'home-eq-id mono' }, eq.id || ''),
         el('span', { class: 'home-eq-note' }, eq.note || '')
@@ -25585,6 +26214,14 @@ function importScenarioEnvelope(payload) {
   }
   /* cfg 在手判据（home.js cfgOf 先例同构）：当前 activeRun 属于本系统时返回其 config；
      levelFor/summaryFor 变体派生（systems.js FL001/FC001 派生入口）与 on 轨面板判据共用。 */
+  /* 部件文本按轨（TL001_V2 §5①：调速器 / 线路部件 droop 变体——systems.js TL001.componentFor；
+     cfg 取当前运行，否则取 UI 起手配置 presetConfig；其余系统无该入口 ⇒ 原样返回） */
+  function compTextOf(sys, c, state0) {
+    if (!c || !sys || typeof sys.componentFor !== 'function') return c;
+    let cfg = runCfgOf(state0, sys);
+    if (!cfg) { try { cfg = FL.systems.presetConfig(sys.id); } catch (e) { cfg = null; } }
+    return sys.componentFor(c, cfg);
+  }
   function runCfgOf(state0, sys) {
     const r = state0 && state0.activeRun;
     return (r && sys && r.systemId === sys.id && r.config) ? r.config : null;
@@ -25604,7 +26241,9 @@ function importScenarioEnvelope(payload) {
   function currentFault(sys, draft) {
     const fam = draftFamilyValue(draft);
     if (!fam || fam === 'none') return null;
-    return findFault(sys, fam);
+    const f = findFault(sys, fam);
+    /* TL droop 轨故障文本变体（TL001_V2 §5①——按草稿 governor_model 选取；其余系统无该入口） */
+    return (f && typeof sys.faultFor === 'function') ? sys.faultFor(f, draft) : f;
   }
 
   /* ================================================================== */
@@ -26253,7 +26892,8 @@ function importScenarioEnvelope(payload) {
     const nodes = local.refs.nodes;
     ui.clear(nodes);
     local.nodeMeta = {};
-    layout.comps.forEach((c) => {
+    layout.comps.forEach((c0) => {
+      const c = compTextOf(sys, c0, state());
       const longLabel = String(c.label || '').length >= 9;
       const btn = el('button', {
         class: 'sys-node' + (longLabel ? ' is-long' : ''), type: 'button',
@@ -27113,7 +27753,8 @@ function importScenarioEnvelope(payload) {
     return { rows, values };
   }
 
-  function buildInspectorContent(sys, state0, run, comp) {
+  function buildInspectorContent(sys, state0, run, comp0) {
+    const comp = compTextOf(sys, comp0, state0);
     const host = local.refs.inspBody;
     ui.clear(host);
     local.inspectorValues = [];
@@ -29681,9 +30322,11 @@ function importScenarioEnvelope(payload) {
     const fam = run.config.fault.family;
     const id = run.config.fault.faultId;
     const list = (system.faults || []);
-    for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
-    for (let i = 0; i < list.length; i++) if (list[i].family === fam) return list[i];
-    return null;
+    let found = null;
+    for (let i = 0; i < list.length && !found; i++) if (list[i].id === id) found = list[i];
+    for (let i = 0; i < list.length && !found; i++) if (list[i].family === fam) found = list[i];
+    /* TL droop 轨故障文本变体（TL001_V2 §5①——systems.js TL001.faultFor；其余系统无该入口） */
+    return (found && typeof system.faultFor === 'function') ? system.faultFor(found, run.config) : found;
   }
   /* 事件幅值按故障目录的精度显示（GT 的 0.3 Hz 不能被四舍五入成 0） */
   function magnitudeText(ev, fault) {
@@ -34212,6 +34855,25 @@ function importScenarioEnvelope(payload) {
     } catch (e) { /* ignore */ }
     return null;
   }
+  /* TL-001 governor_model 事件/Run 展示（TL001_V2_G2B_SPEC_APPROVED v1.0 §5③ / V1200 Q-B2-2(a)，
+     CHG-20261130-02；electrochem chip 先例同构）。事件卡 chip 仅显式键在场时渲染（显式键条件式——缺省
+     不显示）；Run 行 chip：TL Run 恒显（缺省 cfg 无键 ⇒ 显示 integral，与引擎语义一致）。 */
+  const GOVERNOR_LABEL = { integral: '调速器 integral', droop: '调速器 droop' };
+  function governorChipOf(value) {
+    if (value !== 'integral' && value !== 'droop') return null;
+    return ui.chip(GOVERNOR_LABEL[value], {
+      tone: value === 'droop' ? 'warm' : 'neutral',
+      title: 'governor_model = ' + value + '（TL-001 调速器轨：droop = 下垂 + 一阶滞后，已验收；integral = 积分调速器，扩展预览——F-1 角点）'
+    });
+  }
+  /* 声明该轨的系统守卫（核心 scenario.js declaresGovernor 同判据——model.governor_droop 子对象存在；
+     该轨不在 defaults 盖章，R-B2-01 ③） */
+  function declaresGovernor(systemId) {
+    try {
+      const sys = FL.systems.get(systemId);
+      return !!(sys && sys.model && sys.model.governor_droop);
+    } catch (e) { return false; }
+  }
   const MAX_ERROR_ROWS = 12;
 
   let api = null;
@@ -34377,7 +35039,7 @@ function importScenarioEnvelope(payload) {
       on: { input: onTextChanged }
     });
 
-    const sampleBtns = ['FL-001', 'FC-001', 'GT-001'].map((sid) => h('button', {
+    const sampleBtns = ['FL-001', 'FC-001', 'GT-001', 'TL-001'].map((sid) => h('button', {
       class: 'btn btn-ghost btn-xs', type: 'button', title: '载入 ' + sid + ' 可直接运行的合法样例场景',
       on: { click: () => loadSample(sid) }
     }, [ui.icon('flask', { size: 11 }), h('span', {}, sid + ' 样例')]));
@@ -34578,6 +35240,52 @@ function importScenarioEnvelope(payload) {
       h('span', { class: 'scn-ech-hint' },
         '缺省态键不存在（B-1a）：仅显式选择才写入场景键并入内容哈希，缺省轨由引擎盖章层承载。' +
         '同故障 off ↔ on 成对运行承载跨深度对比——模型深度导致的表达力差异。')
+    ]);
+  }
+
+  /* ===================================================================
+     TL governor_model 事件卡编辑器（V1200 Q-B2-2(a)；electrochem 编辑器先例同构）
+     =================================================================== */
+  /* 事件轨态：'absent'（缺省——键不存在，引擎按 integral 运行）/ 'integral' / 'droop'。显式值写入归一化
+     事件并入 scenarioHash（显式键条件式）；absent 删除键 ⇒ 哈希恢复既有形态。 */
+  function governorPinOf(ev) {
+    return (ev && (ev.governor_model === 'integral' || ev.governor_model === 'droop')) ? ev.governor_model : 'absent';
+  }
+  function setGovernorPin(eventKey, value) {
+    if (!parsedOk()) return;
+    const s = local.parsed.scenario;
+    let ev = null;
+    for (let i = 0; i < s.events.length; i++) {
+      if (s.events[i] && s.events[i].key === eventKey) { ev = s.events[i]; break; }
+    }
+    if (!ev) return;
+    if (value === 'absent') delete ev.governor_model;
+    else if (value === 'integral' || value === 'droop') ev.governor_model = value;
+    else return;
+    const SC = scenarioModule();
+    try { local.scenarioHash = SC ? SC.scenarioHash(s) : null; } catch (e) { local.scenarioHash = null; }
+    syncAll(api.getState(), 'scenario-gov-pin');
+  }
+  function buildGovernorEditor(ev) {
+    const current = governorPinOf(ev);
+    const tripOnly = ev && ev.family === 'line_trip';
+    const seg = ui.segmented({
+      ariaLabel: '调速器轨',
+      value: current,
+      options: [
+        { value: 'absent', label: '默认 integral（未钉轨）', title: '缺省态：场景键 governor_model 不存在，引擎按积分调速器轨运行（扩展预览），场景内容哈希与既有 TL 场景一致', disabled: tripOnly },
+        { value: 'integral', label: '钉 integral', title: '显式写入 governor_model = "integral"（积分调速器轨，扩展预览——F-1 角点教学）', disabled: tripOnly },
+        { value: 'droop', label: '钉 droop', title: '显式写入 governor_model = "droop"（下垂 + 一阶滞后调速器轨，已验收）' }
+      ],
+      onChange: (v) => setGovernorPin(ev.key, v)
+    });
+    seg.dataset.trackKey = ev.key;
+    return h('div', { class: 'scn-ech-edit', dataset: { eventKey: ev.key }, 'data-testid': 'scenario-gov-editor' }, [
+      h('span', { class: 'scn-ech-key mono' }, 'governor_model'),
+      seg,
+      h('span', { class: 'scn-ech-hint' }, tripOnly
+        ? '单回跳闸（line_trip）仅下垂调速器轨可用，需显式 droop。'
+        : '缺省态键不存在：引擎按积分调速器轨运行；界面起手配置为 droop（已验收）。同故障 integral ↔ droop 成对运行可对照调速器形态的差异（差异不归因于故障）。')
     ]);
   }
 
@@ -34893,6 +35601,9 @@ function importScenarioEnvelope(payload) {
        键不存在不显示，与场景哈希现实一致；编辑器见 buildCapacityEditor） */
     const capChip = capacityChipOf(ev.capacity_model);
     if (capChip) chips.push(capChip);
+    /* TL-001 governor_model 事件列（V1200 Q-B2-2(a)；仅显式键在场时渲染） */
+    const govChip = governorChipOf(ev.governor_model);
+    if (govChip) chips.push(govChip);
     const paramChips = Object.keys(ev.params || {}).map((k) => {
       const p = def && def.params ? def.params.filter((pp) => pp.key === k)[0] : null;
       const label = p && p.label ? p.label : k;
@@ -34913,7 +35624,9 @@ function importScenarioEnvelope(payload) {
         declaresElectrochem(s.system) ? buildElectrochemEditor(ev) : null,
         /* FL capacity_model 编辑器（V140 W5，B-1a 形态 + 组合守卫禁用态；仅声明该轨的
            系统——FL-001，含组合前置 thermal_model 声明守卫） */
-        declaresCapacity(s.system) ? buildCapacityEditor(ev, s.system) : null
+        declaresCapacity(s.system) ? buildCapacityEditor(ev, s.system) : null,
+        /* TL governor_model 编辑器（V1200 Q-B2-2(a)；仅声明该轨的系统——TL-001） */
+        declaresGovernor(s.system) ? buildGovernorEditor(ev) : null
       ])
     ]);
   }
@@ -34969,7 +35682,9 @@ function importScenarioEnvelope(payload) {
         /* FL-001 capacity_model Run 列（V140 W5；defaults 盖章后 FL Run 恒带键——
            off 显示「容量模型 off」、on 显示「容量模型 on」，thermal/electrochem 同款口径；
            旧版 Run 无键时 chip 为 null 不渲染） */
-        capacityChipOf(run.config.capacity_model)
+        capacityChipOf(run.config.capacity_model),
+        /* TL-001 governor_model Run 列（V1200 Q-B2-2(a)：只读轨 chip——缺省 cfg 无键 ⇒ integral） */
+        run.systemId === 'TL-001' ? governorChipOf(run.config.governor_model || 'integral') : null
       ]),
       h('div', { class: 'scn-run-metrics' }, metricNodes),
       h('span', { class: 'scn-run-hash mono', title: 'config_hash ' + (run.configHash || '') },
@@ -35011,7 +35726,7 @@ function importScenarioEnvelope(payload) {
 /* owner: teaching-ui | module: page-teaching | contract: FaultLab-evaluation/NEXT/V070_WAVE_DESIGN.md DEC-5（C-3 最小形态·UI 接线，CHG-20261104-10）
    =========================================================================
    教学路径引导页（页面键 teaching，导航 08）：
-   - 数据源：FL.core.teaching.getTeachingPaths()（src/core/teaching.js，8 条预设 × 固定 5 步：
+   - 数据源：FL.core.teaching.getTeachingPaths()（src/core/teaching.js，9 条预设 × 固定 5 步：
      FL/FC/GT/WT 主线 + GT/FL 跨深度扩展 + WT 阵风——v0.8.0 UI 接线路 CHG-20261107-01，
      第 8 条 MG-001 平衡重整 = V130 DEC-3 CHG-20261113-04 additive，
      路径数据事实源在 src/core/teaching.js PATHS，本页只渲染）；
@@ -36286,13 +37001,13 @@ function importScenarioEnvelope(payload) {
         '首页选择系统并创建运行；系统页注入故障并观察能量流；曲线页同步查看真实/测量/派生信号；' +
         '因果页解释"为什么变化"；对比页比较故障组与无故障基准；竞技场（扩展预览）让诊断 Agent 在封存真值条件下比赛；' +
         '场景编排页导入并校验场景文件，按事件序生成一组运行，可导出场景信封供他人复现；' +
-        '教学页提供 8 条预设教学路径（注入 → 闭环观察 → 仅监测对照 → 因果 → 生成评测场景）；' +
+        '教学页提供 9 条预设教学路径（注入 → 闭环观察 → 仅监测对照 → 因果 → 生成评测场景）；' +
         '本地排行榜（扩展预览）只读展示导入的成绩文件——合成场景评测游戏，非真实诊断性能。'),
       h('hr', { class: 'hr' }),
       h('div', { class: 'eyebrow mb-8' }, '数据可信度'),
       h('p', { class: 'muted' },
         'FaultLab V' + appVersion() + ' 是离线可运行的能源系统行为级演示，涵盖七个系统：FL-001 电池储能、FC-001 燃料电池、' +
-        'GT-001 燃气涡轮、PV-001 光伏、WT-001 风电、MG-001 微电网多源聚合、TL-001 输电线路联合系统（GT+TL 功角摇摆，扩展预览）。' +
+        'GT-001 燃气涡轮、PV-001 光伏、WT-001 风电、MG-001 微电网多源聚合、TL-001 输电线路联合系统（GT+TL 功角摇摆；下垂调速器轨已验收，积分调速器轨为扩展预览）。' +
         '模型层级为 L0 / L0b 解析行为级主轨，另有部分 L1 集总参数数值轨（RK4）；FC-001 / GT-001 另设 L1-FMU 镜像轨（集总参数，未经模型验证）。' +
         '全部数值为模型生成的合成数据：非 Simulink、非现场数据、非实测，未做模型验证与硬件验证；golden 比对只是内部一致性检查。' +
         '所有数字都带来源标签（配置 / 模型状态 / 观测 / 控制器 / 故障事件 / 派生 / 模型假设），' +

@@ -251,20 +251,35 @@ expectCode(() => {
   Object.keys(bad).forEach((name) => fs.writeFileSync(path.join(badDir, name), bad[name], 'utf8'));
   const py2 = spawnSync('python', ['tools/verify_bundle.py', badDir], { encoding: 'utf8' });
   ok(py2.status !== 0, 'verify_bundle.py 篡改包非零退出');
+
+  /* V1200 B2-0c D-7（CHG-20261130-03）：七系统默认 Run 证据包均过第三方校验器（PV-001 / WT-001 无 SOC
+     声明 ⇒ 不要求 initial_SOC_pct——旧实现 B-08 误报）；声明 SOC 的系统缺该键仍拒 */
+  ['FL-001', 'FC-001', 'GT-001', 'PV-001', 'WT-001', 'MG-001', 'TL-001'].forEach((sys) => {
+    const r = FL.registry.createRun({ config: core.createConfig(sys, {}), runId: 'PY-' + sys, createdAt: '2026-11-30T00:00:00Z' });
+    const files = bundle.buildBundleFiles(r);
+    const dir = path.join(tmp, 'PY-' + sys);
+    fs.mkdirSync(dir);
+    Object.keys(files).forEach((name) => fs.writeFileSync(path.join(dir, name), files[name], 'utf8'));
+    const pr = spawnSync('python', ['tools/verify_bundle.py', dir], { encoding: 'utf8' });
+    ok(pr.status === 0, 'D-7：verify_bundle.py ' + sys + ' 默认 Run 包 exit 0', (pr.stdout || '').slice(-400) + (pr.stderr || ''));
+  });
+  (() => {
+    const dir = path.join(tmp, 'PY-FL-noSOC');
+    fs.mkdirSync(dir);
+    const f = Object.assign({}, GOOD);
+    const c = JSON.parse(f['config.json']);
+    delete c.initial_SOC_pct;
+    f['config.json'] = JSON.stringify(c, null, 2);
+    Object.keys(reseal(f)).forEach((name) => fs.writeFileSync(path.join(dir, name), f[name], 'utf8'));
+    const pr = spawnSync('python', ['tools/verify_bundle.py', dir], { encoding: 'utf8' });
+    ok(pr.status !== 0 && (pr.stdout || '').indexOf('initial_SOC_pct') !== -1,
+      'D-7：FL-001（声明 SOC）缺 initial_SOC_pct 仍拒（B-08）', (pr.stdout || '').slice(-300));
+  })();
   fs.rmSync(tmp, { recursive: true, force: true });
 })();
 
-/* ------------------------------------------------------------------ */
-console.log('\n================================================');
-console.log('PASS ' + pass + ' / FAIL ' + fail + (fail ? '  ✗' : '  ✓'));
-if (fail) {
-  console.log('---- 失败明细（前 30）----');
-  failures.slice(0, 30).forEach((f, i) => console.log('  [' + i + '] ' + f.name + '\n      ' + f.detail));
-  console.log('================================================');
-  process.exit(1);
-}
-
 /* ------------------------------------------------------------------ *
+ * （V1200 B2-0c D-6：本段原位于汇总 / 退出判定之后——断言失败不致测试失败；已移至汇总之前）
  * G9 勘误②：fmu_sha256 additive 条件字段（FCFMU-G2b-04 / CHG-20261118-01）：
  * 仅当 Run manifest 携带 backend.fmu_sha256 时写入 manifest；不入 run_hash
  * （V312 C-2 先例同构）——既有 Run 的包输出逐字节不变（五哈希零变化证明）。
@@ -290,6 +305,174 @@ if (fail) {
   eq(fm.integrity.run_hash, base.integrity.run_hash || fm.integrity.run_hash,
     'fmu: run_hash 不受 fmu_sha256 影响（不入 run_hash——V312 C-2）');
 })();
+
+/* ------------------------------------------------------------------ *
+ * V1200 B2-0c（CHG-20261130-03）：证据包往返修复回归——D-1…D-6（V1200_WAVE_DESIGN §5.6）。
+ *   A. 全系统往返矩阵：七系统 × 全族 × 两模式 + 轨变体 + t_clear 三例——导入通过、run_hash 不变、
+ *      config 关键面（fault / initial / 轨键）逐键还原（D-1 actuator 幅值、D-2 清除事件快照、
+ *      D-3 检查以记录指标重跑、D-4 跨口径求积界、D-5 initial / tracks 还原）；
+ *   B. 旧包（无 tracks 实现字段）轨键推断 + importWarnings；
+ *   C. 负例：D-2 快照时刻错位仍拒收（CN-E05）；D-4 指标篡改超出一采样步能量界仍拒收（CN-E08）；
+ *   D. B2-0b TL v1 夹具（b2f5dc4 导出——第二批前 integral 轨）导入回归。
+ * ------------------------------------------------------------------ */
+(() => {
+  const TRACKS = ['inertia_model', 'thermal_model', 'capacity_model', 'electrochem_model', 'governor_model'];
+  function mkRun(sys, ov, id) {
+    return FL.registry.createRun({ config: core.createConfig(sys, ov), runId: id, createdAt: '2026-11-30T00:00:00Z' });
+  }
+  function roundTrip(tag, sys, ov) {
+    let run = null;
+    try { run = mkRun(sys, ov, 'RT-' + tag.replace(/[^A-Za-z0-9]+/g, '_')); } catch (e) {
+      ok(false, 'B2-0c 往返 ' + tag + '：createRun', e.message); return null;
+    }
+    let imp = null;
+    try { imp = bundle.importBundle(bundle.buildBundleFiles(run), { freeze: false }); } catch (e) {
+      ok(false, 'B2-0c 往返 ' + tag + '：导入通过', (e && e.code) + ' ' + (e && e.message)); return null;
+    }
+    eq(imp.manifest.run_hash, run.manifest.run_hash, 'B2-0c 往返 ' + tag + '：run_hash 不变');
+    eq(JSON.stringify(imp.config.fault), JSON.stringify(run.config.fault), 'B2-0c 往返 ' + tag + '：fault 还原');
+    Object.keys(run.config.initial).forEach((k) => {
+      eq(imp.config.initial[k], run.config.initial[k], 'B2-0c 往返 ' + tag + '：initial.' + k + ' 还原（D-5）');
+    });
+    TRACKS.forEach((k) => {
+      if (run.config[k] !== undefined) eq(imp.config[k], run.config[k], 'B2-0c 往返 ' + tag + '：' + k + ' 还原（D-5）');
+    });
+    eq(imp.importWarnings, undefined, 'B2-0c 往返 ' + tag + '：新包无还原警告');
+    return { run, imp };
+  }
+
+  /* A. 全系统往返矩阵 */
+  let nCases = 0;
+  ['FL-001', 'FC-001', 'GT-001', 'PV-001', 'WT-001', 'MG-001', 'TL-001'].forEach((sys) => {
+    const def = FL.systems._raw.get(sys);
+    const fams = ['none'].concat(Array.from(new Set(def.faults.map((f) => f.family))));
+    fams.forEach((fam) => ['closed_loop', 'monitor'].forEach((fb) => {
+      /* line_trip 仅 droop 轨可用（TL001_V2 §2——V1200 B2-2） */
+      const ov = { fault: { family: fam }, feedback_mode: fb };
+      if (fam === 'line_trip') ov.governor_model = 'droop';
+      roundTrip(sys + '/' + fam + '/' + fb, sys, ov);
+      nCases++;
+    }));
+  });
+  [
+    ['GT-001/actuator/t_clear35', 'GT-001', { fault: { family: 'actuator_fault', t_clear_s: 35 } }],
+    ['TL-001/actuator/t_clear35', 'TL-001', { fault: { family: 'actuator_fault', t_clear_s: 35 } }],
+    ['MG-001/island/t_clear35', 'MG-001', { fault: { family: 'island_event', t_clear_s: 35 } }],
+    ['GT-001/sensor/swing', 'GT-001', { fault: { family: 'sensor_drift' }, inertia_model: 'swing' }],
+    ['GT-001/sensor/linear', 'GT-001', { fault: { family: 'sensor_drift' }, inertia_model: 'linear' }],
+    ['GT-001/sensor/thermo_comb', 'GT-001', { fault: { family: 'sensor_drift' }, inertia_model: 'thermo_comb' }],
+    ['FL-001/thermal_on', 'FL-001', { fault: { family: 'sensor_drift' }, thermal_model: 'on' }],
+    ['FL-001/thermal+capacity_on', 'FL-001', { fault: { family: 'sensor_drift' }, thermal_model: 'on', capacity_model: 'on' }],
+    ['FC-001/electrochem_on', 'FC-001', { fault: { family: 'sensor_drift' }, electrochem_model: 'on' }],
+    ['PV-001/G0_600', 'PV-001', { fault: { family: 'sensor_drift' }, initial: { G0_W_m2: 600 } }],
+    ['WT-001/v0_7', 'WT-001', { fault: { family: 'sensor_drift' }, initial: { v0_ms: 7 } }],
+    ['MG-001/p_sched_-3', 'MG-001', { fault: { family: 'none' }, initial: { p_sched_kW: -3 } }],
+    /* V1200 B2-2（R-B2-03）：droop 包往返——轨键不丢（tracks + 条件投影双落点） */
+    ['TL-001/droop/sensor_drift', 'TL-001', { fault: { family: 'sensor_drift' }, governor_model: 'droop' }],
+    ['TL-001/droop/line_fault', 'TL-001', { fault: { family: 'line_fault' }, governor_model: 'droop' }],
+    ['TL-001/droop/actuator_t_clear35', 'TL-001', { fault: { family: 'actuator_fault', t_clear_s: 35 }, governor_model: 'droop' }],
+    ['TL-001/integral_explicit', 'TL-001', { fault: { family: 'sensor_drift' }, governor_model: 'integral' }]
+  ].forEach((c) => { roundTrip(c[0], c[1], c[2]); nCases++; });
+  /* droop 包：config.json 契约投影带 governor_model（条件投影 ①）；显式 integral 包投影不带键 */
+  (() => {
+    const d = mkRun('TL-001', { fault: { family: 'line_trip' }, governor_model: 'droop' }, 'GOV-D');
+    const cd = JSON.parse(bundle.buildBundleFiles(d)['config.json']);
+    eq(cd.governor_model, 'droop', 'B2-2 droop 包：config.json 投影 governor_model = droop');
+    eq(cd.tracks && cd.tracks.governor_model, 'droop', 'B2-2 droop 包：config.json tracks.governor_model = droop');
+    const i = mkRun('TL-001', { fault: { family: 'line_fault' }, governor_model: 'integral' }, 'GOV-I');
+    const ci = JSON.parse(bundle.buildBundleFiles(i)['config.json']);
+    eq(ci.governor_model, undefined, 'B2-2 显式 integral 包：投影不带 governor_model（与缺省同 config_hash）');
+    /* 剥离 tracks 后 droop 包仍由投影字段还原轨键 */
+    const f = bundle.buildBundleFiles(d);
+    const c = JSON.parse(f['config.json']);
+    delete c.tracks;
+    f['config.json'] = JSON.stringify(c, null, 2);
+    let imp = null;
+    try { imp = bundle.importBundle(reseal(f), { freeze: false }); } catch (e) { ok(false, 'B2-2 droop 包无 tracks 导入', e.message); }
+    if (imp) eq(imp.config.governor_model, 'droop', 'B2-2 droop 包无 tracks：由投影字段还原 governor_model = droop');
+  })();
+  ok(nCases >= 60, 'B2-0c 往返矩阵规模 ≥ 60（实际 ' + nCases + '）');
+
+  /* B. 旧包（无 tracks）轨键推断：剥离 config.json tracks 后重封 */
+  function stripTracks(files) {
+    const f = Object.assign({}, files);
+    const c = JSON.parse(f['config.json']);
+    delete c.tracks;
+    f['config.json'] = JSON.stringify(c, null, 2);
+    return reseal(f);
+  }
+  [
+    ['FL thermal on', 'FL-001', { thermal_model: 'on' }, { thermal_model: 'on', capacity_model: 'off' }],
+    ['FL thermal+capacity on', 'FL-001', { thermal_model: 'on', capacity_model: 'on' }, { thermal_model: 'on', capacity_model: 'on' }],
+    ['FL 默认', 'FL-001', {}, { thermal_model: 'off', capacity_model: 'off' }],
+    ['FC electrochem on', 'FC-001', { electrochem_model: 'on' }, { electrochem_model: 'on' }]
+  ].forEach(([tag, sys, ov, expect]) => {
+    const run = mkRun(sys, Object.assign({ fault: { family: 'sensor_drift' } }, ov), 'OLD-' + tag.replace(/[^A-Za-z0-9]+/g, '_'));
+    let imp = null;
+    try { imp = bundle.importBundle(stripTracks(bundle.buildBundleFiles(run)), { freeze: false }); } catch (e) {
+      ok(false, 'B2-0c 旧包推断 ' + tag + '：导入通过', (e && e.code) + ' ' + (e && e.message)); return;
+    }
+    Object.keys(expect).forEach((k) => eq(imp.config[k], expect[k], 'B2-0c 旧包推断 ' + tag + '：' + k + ' = ' + expect[k]));
+    ok(Array.isArray(imp.importWarnings) && imp.importWarnings.some((w) => w.indexOf('旧版证据包未携带模型轨键') !== -1),
+      'B2-0c 旧包推断 ' + tag + '：importWarnings 登记推断', JSON.stringify(imp.importWarnings));
+  });
+
+  /* C. 负例 */
+  (() => {
+    const run = mkRun('TL-001', {}, 'NEG-D2');
+    const f = bundle.buildBundleFiles(run);
+    const ev = JSON.parse(f['events.json']);
+    const clear = ev.events.find((e) => e.event_type === 'line_clear');
+    ok(!!clear && Array.isArray(clear.snapshots), 'D-2 负例：TL 默认 Run 含 line_clear 事件快照');
+    if (clear && Array.isArray(clear.snapshots)) {
+      clear.snapshots.forEach((sn) => { sn.t_s = 20; });
+      f['events.json'] = JSON.stringify(ev, null, 2);
+      expectCode(() => bundle.importBundle(resealDeep(f)), 'CN-E05', 'D-2 负例：清除事件快照 t_s 错位到故障起点 → CN-E05');
+    }
+  })();
+  (() => {
+    const run = mkRun('GT-001', { fault: { family: 'load_step' } }, 'NEG-D4');
+    const f = bundle.buildBundleFiles(run);
+    const mw = JSON.parse(f['metrics.json']);
+    const m = mw.metrics.find((x) => x.metric_id === 'E_load_kWh');
+    m.value += 0.01; /* ≫ 一采样步能量界（0.1·40/3600 ≈ 1.1e-3） */
+    f['metrics.json'] = JSON.stringify(mw, null, 2);
+    expectCode(() => bundle.importBundle(resealDeep(f)), 'CN-E08', 'D-4 负例：E_load_kWh 篡改 +0.01 kWh（超一采样步能量界）→ CN-E08');
+  })();
+
+  /* D. B2-0b TL v1 夹具（b2f5dc4 导出） */
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'tl-v1-bundles-b2f5dc4.json'), 'utf8'));
+  eq(fx.generated_at_commit, 'b2f5dc43141dcea18fe6ce754b3c7862ecf2f5a8', 'TL v1 夹具：生成提交 = b2f5dc4（第二批前）');
+  /* 期望 run_hash 与 I-11 tl 基线（evidence/g8/i11-bitidentity/tl-baseline-v1200pre-b2f5dc4.json）同值 */
+  const EXPECT = {
+    joint_sensor_drift: '13e1ccd922441fb4346d1e0f69094112352e76b8dd75f039802452251a0e6c79',
+    joint_line_fault: 'b16b4fc73fd4c94a233beb186ce07c101cd31ef2410cc87998a37b7bea2ce22f'
+  };
+  Object.keys(EXPECT).forEach((key) => {
+    const b = fx.bundles[key];
+    ok(!!b, 'TL v1 夹具：含 ' + key);
+    if (!b) return;
+    eq(b.run_hash, EXPECT[key], 'TL v1 夹具 ' + key + '：记录 run_hash = I-11 tl 基线');
+    let impTl = null;
+    try { impTl = bundle.importBundle(Object.assign({}, b.files)); } catch (e) {
+      ok(false, 'TL v1 夹具 ' + key + '：导入通过', (e && e.code) + ' ' + (e && e.message));
+    }
+    if (!impTl) return;
+    eq(impTl.systemId, 'TL-001', 'TL v1 夹具 ' + key + '：systemId = TL-001');
+    eq(impTl.manifest.run_hash, EXPECT[key], 'TL v1 夹具 ' + key + '：导入重算 run_hash 不变');
+    eq(impTl.config.governor_model, undefined, 'TL v1 夹具 ' + key + '：导入配置不带 governor_model（缺省 = integral 轨）');
+  });
+})();
+
+/* ------------------------------------------------------------------ */
+console.log('\n================================================');
+console.log('PASS ' + pass + ' / FAIL ' + fail + (fail ? '  ✗' : '  ✓'));
+if (fail) {
+  console.log('---- 失败明细（前 30）----');
+  failures.slice(0, 30).forEach((f, i) => console.log('  [' + i + '] ' + f.name + '\n      ' + f.detail));
+  console.log('================================================');
+  process.exit(1);
+}
 
 console.log('EvidenceBundle v1 导出/导入/负例测试全部通过。');
 void fl;

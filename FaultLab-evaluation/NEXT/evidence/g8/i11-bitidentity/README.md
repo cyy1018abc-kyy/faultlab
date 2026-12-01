@@ -176,3 +176,34 @@ Copy-Item out\comparison.json FaultLab-evaluation\NEXT\evidence\g8\i11-bitidenti
 同 §6：内部一致性 / 可复现性 only；非模型验证、非硬件验证。二分为 first-parent 粗粒度（每个
 采样点即一个提交的整体效果），未逐一归因到 v0.3.1 之后每个具体变更——各变更均已在 DECISIONS 中
 以批准 CHG 登记模型面改动。
+
+## 9. TL 积分轨 additive 守卫套件（V1200 第二批 B2-0，CHG-20261130-02，2026-11-30）
+
+**目的**：TL001_V2_G2B_SPEC_APPROVED v1.0 §5 哈希行 / R-B2-07——第二批新增轨键 `governor_model` 后，
+既有 TL-001 输入（不含该键或 = `integral`）的 run_hash / signals / metrics 须逐位不变。
+
+| 文件 | 套件 | 生成提交 | 环境 | 内容 |
+|---|---|---|---|---|
+| `tl-baseline-v1200pre-b2f5dc4.json` | tl（9 配置） | `b2f5dc4`（main：v1.19.x + V1200 第一批——第二批首个产品代码提交之前；detached worktree，worktree_dirty=false） | Linux x86_64 / Node v22.23.5 | 9 × 3 字段 |
+
+**配置**：gt_tl_joint_v1 引擎可复现 7 局（joint_healthy / load_step / sensor_drift / actuator_fault /
+actuator_clear / monitor_only / line_fault——joint_gt_standalone 仅 oracle 侧）+ `TL-001/default`
+（`defaultConfig` 守卫——Q-B2-1：`presetConfig` 引入后 defaultConfig 须零改）+
+`TL-001/default/explicit_integral`（R-B2-01 ④ 孪生探针）。实测：默认配置 ≡ joint_line_fault 配置
+（load 20 kW、line_fault 0.5 s @20 s），三者 run_hash 同为 `b16b4fc7…`；显式 integral 在基线代码中被
+接受且哈希与缺省逐位相等（旧代码 scenarioView 不投影该键）。
+
+**生成方式**：worktree 内以**未跟踪文件名**复制现行工具（`tools/_i11-tl-snapshot.mjs`）运行，避免覆盖
+基线提交中已跟踪的同名工具而把 worktree_dirty 记为 true：
+
+```bash
+git worktree add --detach out/i11-b2f5dc4 b2f5dc4
+cp tools/verify-i11-bitidentity.mjs out/i11-b2f5dc4/tools/_i11-tl-snapshot.mjs
+(cd out/i11-b2f5dc4 && node tools/_i11-tl-snapshot.mjs ../../FaultLab-evaluation/NEXT/evidence/g8/i11-bitidentity/tl-baseline-v1200pre-b2f5dc4.json --suite tl)
+git worktree remove --force out/i11-b2f5dc4
+node tools/verify-i11-bitidentity.mjs --baseline FaultLab-evaluation/NEXT/evidence/g8/i11-bitidentity/tl-baseline-v1200pre-b2f5dc4.json --suite tl
+```
+
+**第二批门（每段 B2-2 起）**：上列比对命令退出码 0（9/9 · 27/27）；同时 legacy / gt 套件按 §8.1 对上一发布
+基线比对。负例自检：基线 run_hash 首字符篡改 → 0/9 · 18/27、退出码 1（比对器非恒真）。
+诚实边界同 §6。
