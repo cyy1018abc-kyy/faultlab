@@ -32,7 +32,7 @@
   /* C-3 TL-001 droop 轨升 approved（V1200 第二批 B2-4；TL001_V2_G2B_SPEC_APPROVED v1.0 Q17 + V1200 Q-B2-3(a)
      FC 式口径，CHG-20261130-02）：governor_model = droop 为条件（integral 轨维持 extension_preview——F-1
      角点保留）；六族 × 两模式，幅值 / 时刻不钉（FC 先例）；时长 / 步长 / SOC 初值钉系统默认；
-     初始负载取 gt_tl_joint_v2 golden 的两个基线（20 kW 出口基线 / 30 kW 零出口基线——Lead 解释登记于
+     初始负载取 gt_tl_joint_v2 golden 的两个基线（20 kW 出口基线 / 30 kW 零出口基线——用户 2026-12-01 确认，登记于
      V1200 §5，引擎↔golden 逐点覆盖面）；无噪声。scope 不入任何哈希（面⑥ additive）。 */
   var APPROVED_TL = {
     systemId: 'TL-001',
